@@ -40,6 +40,7 @@ async function refresh() {
     renderMembers();
     renderTypes();
     renderDayPanels();
+    loadPayments(document.getElementById("paymentsBody"));
 }
 
 /* 包裝所有寫入動作：成功提示 + 重新載入，失敗顯示後端訊息 */
@@ -108,6 +109,11 @@ function renderMembers() {
         tbody.append(el("tr", null, [
             el("td", { text: m.name }),
             el("td", { text: m.submitted ? "✓" : "—" }),
+            el("td", null, [el("label", { className: "toggle" }, [
+                el("input", { type: "checkbox", checked: m.is_viewer, "aria-label": m.name + " 是否為檢視者",
+                    onchange: (e) => act(() => Api.post("api/admin/members/" + m.id + "/viewer", { is_viewer: e.target.checked }),
+                        e.target.checked ? m.name + " 已設為檢視者" : m.name + " 已取消檢視者") }),
+                " 檢視者"])]),
             el("td", { className: "actions" }, [
                 el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "重設個人碼",
                     onclick: async () => {
@@ -156,12 +162,26 @@ document.getElementById("closeCodeBtn").addEventListener("click", () => {
 
 /* ---------- 房型 ---------- */
 function renderTypes() {
-    const list = document.getElementById("typeList");
-    list.replaceChildren();
+    const tbody = document.querySelector("#typeTable tbody");
+    tbody.replaceChildren();
     for (const t of state.room_types) {
-        list.append(el("li", null, [t.name + "（" + t.capacity + " 人）",
-            el("button", { type: "button", className: "chip-x", title: "刪除", text: "×",
-                onclick: () => act(() => Api.del("api/admin/room-types/" + t.id), "已刪除房型") })]));
+        const price = el("input", { type: "number", min: 0, max: 100000, step: 1, value: String(t.price), className: "price-input",
+            "aria-label": t.name + " 每晚房價" });
+        tbody.append(el("tr", null, [
+            el("td", { text: t.name }),
+            el("td", { text: t.capacity + " 人" }),
+            el("td", null, [price]),
+            el("td", { className: "actions" }, [
+                el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "儲存房價",
+                    onclick: () => {
+                        const v = Number(price.value);
+                        if (!Number.isInteger(v) || v < 0 || v > 100000) { showToast("房價請輸入 0–100000 的整數"); return; }
+                        act(() => Api.put("api/admin/room-types/" + t.id, { price: v }), "已更新 " + t.name + " 房價");
+                    } }),
+                el("button", { type: "button", className: "btn btn-danger btn-sm", text: "刪除",
+                    onclick: () => act(() => Api.del("api/admin/room-types/" + t.id), "已刪除房型") })
+            ])
+        ]));
     }
 }
 
@@ -169,12 +189,14 @@ document.getElementById("typeForm").addEventListener("submit", (event) => {
     event.preventDefault();
     const name = document.getElementById("typeName").value.trim();
     const capacity = Number(document.getElementById("typeCap").value);
+    const price = Number(document.getElementById("typePrice").value || 0);
     if (!name || !Number.isInteger(capacity) || capacity < 1 || capacity > 12) {
         showToast("請輸入房型名稱與 1–12 的人數"); return;
     }
-    act(() => Api.post("api/admin/room-types", { name, capacity }), "已新增房型").then(() => {
-        document.getElementById("typeName").value = "";
-        document.getElementById("typeCap").value = "";
+    if (!Number.isInteger(price) || price < 0 || price > 100000) { showToast("房價請輸入 0–100000 的整數"); return; }
+    act(() => Api.post("api/admin/room-types", { name, capacity, price }), "已新增房型").then((r) => {
+        if (!r) return;
+        for (const id of ["typeName", "typeCap", "typePrice"]) document.getElementById(id).value = "";
     });
 });
 
@@ -217,7 +239,7 @@ function renderDayPanels() {
         // 新增房間
         if (state.room_types.length) {
             const select = el("select", { "aria-label": "房型" });
-            for (const t of state.room_types) select.append(el("option", { value: String(t.id), text: t.name + "（" + t.capacity + "人）" }));
+            for (const t of state.room_types) select.append(el("option", { value: String(t.id), text: t.name + "（" + t.capacity + "人，" + money(t.price) + "）" }));
             const count = el("input", { type: "number", min: 1, max: 30, value: "1", "aria-label": "間數" });
             const form = el("form", { className: "inline-form", noValidate: true }, [select, count,
                 el("button", { type: "submit", className: "btn btn-primary", text: "新增房間" })]);

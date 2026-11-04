@@ -6,6 +6,7 @@
   <title>住宿管理</title>
   <link rel="stylesheet" href="css/style.css">
   <script src="js/api.js" defer></script>
+  <script src="js/payments.js" defer></script>
   <script src="js/admin.js" defer></script>
 </head>
 <body>
@@ -66,7 +67,7 @@
         </form>
         <div class="table-wrap">
           <table class="data-table" id="memberTable">
-            <thead><tr><th>名字</th><th>已填寫</th><th></th></tr></thead>
+            <thead><tr><th>名字</th><th>已填寫</th><th>檢視者</th><th></th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -77,14 +78,27 @@
         <form id="typeForm" class="inline-form" novalidate>
           <input id="typeName" maxlength="30" placeholder="名稱，例如 雙人房" aria-label="房型名稱" required>
           <input id="typeCap" type="number" min="1" max="12" placeholder="人數" aria-label="可住人數" required>
+          <input id="typePrice" type="number" min="0" max="100000" step="1" placeholder="每晚房價（元）" aria-label="每晚房價" required>
           <button type="submit" class="btn btn-primary">新增</button>
         </form>
-        <ul class="chip-list" id="typeList"></ul>
+        <p class="muted small">房價是「每間每晚」的價格，每人分攤 = 房價 ÷ 實際入住人數。修改房價會立即反映在每個人的應付金額。</p>
+        <div class="table-wrap">
+          <table class="data-table" id="typeTable">
+            <thead><tr><th>房型</th><th>人數</th><th>每晚房價</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </section>
 
       <section class="card">
         <h2>每日房間與出席</h2>
         <div id="dayPanels"></div>
+      </section>
+
+      <section class="card">
+        <h2>付款管理</h2>
+        <p class="muted small">檢視者（成員名單中勾選的幹部）在成員頁面也會看到這個表格，可以標記付款。</p>
+        <div id="paymentsBody"></div>
       </section>
     </div>
   </main>

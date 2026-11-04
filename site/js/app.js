@@ -20,6 +20,7 @@ const meName = document.getElementById("meName");
 
 let me = null;
 let attendRequired = true;
+const openLists = {};  // 記住每個日期目前展開哪一份名單：{ dateId: "group" }
 
 /* ---------- 啟動 ---------- */
 async function init() {
@@ -39,7 +40,7 @@ async function init() {
 /* ---------- 登入 ---------- */
 async function openLogin() {
     const members = await Api.get("api/members");
-    memberSelect.replaceChildren(el("option", { value: "", text: "請選擇" }));
+    memberSelect.replaceChildren(el("option", { value: "", text: "請選擇 Select" }));
     for (const m of members) {
         memberSelect.append(el("option", { value: String(m.id), text: m.name }));
     }
@@ -53,8 +54,8 @@ async function handleLogin(event) {
     const memberId = Number(memberSelect.value);
     const code = codeInput.value.trim().toUpperCase();
     // 前端檢查只是提示，後端會再驗證一次
-    if (!memberId) { loginError.textContent = "請選擇你的名字"; return; }
-    if (code.length < 4) { loginError.textContent = "請輸入個人碼"; return; }
+    if (!memberId) { loginError.textContent = "請選擇你的名字 / Please select your name"; return; }
+    if (code.length < 4) { loginError.textContent = "請輸入個人碼 / Please enter your code"; return; }
     setBusy(loginForm, true);
     try {
         me = await Api.post("api/login", { member_id: memberId, code });
@@ -91,13 +92,13 @@ async function openAttendance(required, auto) {
     }
     attendRequired = required || !data.submitted;
     skipBtn.hidden = attendRequired;
-    attendHint.textContent = data.phase === "locked"
-        ? "名單已鎖定，無法修改出席；如需調整請聯絡負責人。"
-        : "每一天都要選一個選項。";
+    attendHint.replaceChildren(data.phase === "locked"
+        ? bi("名單已鎖定，無法修改出席；如需調整請聯絡負責人。", "The list is locked. Please contact the organizer to make changes.")
+        : bi("每一天都要選一個選項。", "Please choose one option for every day."));
     attendError.textContent = "";
     renderAttendanceForm(data.dates, data.phase === "locked");
     if (data.dates.length === 0) {
-        attendList.replaceChildren(el("p", { className: "notice", text: "負責人還沒有設定比賽日期。" }));
+        attendList.replaceChildren(el("p", { className: "notice" }, [bi("負責人還沒有設定比賽日期。", "No dates have been set yet.")]));
     }
     if (!attendDialog.open) attendDialog.showModal();
 }
@@ -107,14 +108,15 @@ function renderAttendanceForm(dates, locked) {
     for (const d of dates) {
         // 需要住宿的晚上有四個選項；不需住宿的日期只有「會去／沒去」
         const modes = d.lodging ? ["group", "self", "day_trip", "absent"] : ["day_trip", "absent"];
-        const labels = d.lodging ? MODE_LABELS : DAY_ONLY_LABELS;
+        const zh = d.lodging ? MODE_LABELS : DAY_ONLY_LABELS;
+        const en = d.lodging ? MODE_EN : DAY_ONLY_EN;
         const options = el("div", { className: "mode-options" });
         for (const mode of modes) {
             const input = el("input", { type: "radio", name: "d" + d.id, value: mode, checked: d.mode === mode, disabled: locked });
-            options.append(el("label", null, [input, labels[mode]]));
+            options.append(el("label", null, [input, bi(zh[mode], en[mode])]));
         }
-        const note = d.lodging ? "當晚需住宿" : "不需住宿";
-        attendList.append(el("fieldset", { className: "attend-day", dataset: { dateId: String(d.id) } },
+        const note = d.lodging ? "當晚需住宿 Overnight stay" : "不需住宿 No stay";
+        attendList.append(el("fieldset", { className: "attend-day", dataset: { dateId: String(d.id), day: formatDay(d.day) } },
             [el("legend", null, [formatDay(d.day), el("span", { className: "date-sub", text: note })]), options]));
     }
     document.getElementById("attendSubmit").disabled = locked || dates.length === 0;
@@ -126,7 +128,7 @@ async function handleAttendance(event) {
     for (const fs of attendList.querySelectorAll(".attend-day")) {
         const picked = fs.querySelector("input:checked");
         if (!picked) {
-            attendError.textContent = "還有日期沒有選擇：" + fs.querySelector("legend").firstChild.textContent;
+            attendError.textContent = "還有日期沒有選擇 / Missing: " + fs.dataset.day;
             return;
         }
         entries.push({ date_id: Number(fs.dataset.dateId), mode: picked.value });
@@ -136,7 +138,7 @@ async function handleAttendance(event) {
         await Api.put("api/attendance", { entries });
         me.submitted = true;
         attendDialog.close();
-        showToast("已儲存出席資料");
+        showToast("已儲存 Saved");
         await loadBoard();
     } catch (error) {
         attendError.textContent = error.message;
@@ -165,28 +167,34 @@ async function loadBoard() {
 function renderBoard(board) {
     renderHotel(board.hotel);
     renderPhase(board.phase);
+    renderMyCost(board.my_cost, board.phase);
     const container = document.getElementById("dates");
     container.replaceChildren();
     if (board.dates.length === 0) {
-        container.append(el("p", { className: "card muted", text: "還沒有設定比賽日期。" }));
+        container.append(el("p", { className: "card muted" }, [bi("還沒有設定比賽日期。", "No dates have been set yet.")]));
     }
     for (const d of board.dates) container.append(renderDateCard(d, board.phase));
+
+    // 檢視者才顯示付款管理；資料由後端再次確認權限
+    const panel = document.getElementById("paymentsPanel");
+    panel.hidden = !board.is_viewer;
+    if (board.is_viewer) loadPayments(document.getElementById("paymentsBody"));
 }
 
 function renderHotel(hotel) {
     const body = document.getElementById("hotelBody");
     body.replaceChildren();
     if (!hotel) {
-        body.append(el("span", { className: "pending-tag", text: "旅館尚未確定" }),
-            el("p", { className: "muted small", text: "負責人確定旅館後會顯示在這裡。" }));
+        body.append(el("span", { className: "pending-tag", text: "旅館尚未確定 Hotel TBD" }),
+            el("p", { className: "muted small" }, [bi("負責人確定旅館後會顯示在這裡。", "Hotel details will appear here once confirmed.")]));
         return;
     }
     const meta = el("div", { className: "hotel-meta" });
-    if (hotel.address) meta.append(el("span", { text: "地址：" + hotel.address }));
+    if (hotel.address) meta.append(el("span", { text: "地址 Address：" + hotel.address }));
     if (hotel.phone) {
         // tel: 連結只放經後端驗證過字元的電話
         const tel = el("a", { href: "tel:" + hotel.phone.replace(/[^\d+]/g, ""), text: hotel.phone });
-        meta.append(el("span", null, ["電話：", tel]));
+        meta.append(el("span", null, ["電話 Phone：", tel]));
     }
     body.append(el("div", { className: "hotel-name", text: hotel.name }), meta);
 }
@@ -194,66 +202,136 @@ function renderHotel(hotel) {
 function renderPhase(phase) {
     const banner = document.getElementById("phaseBanner");
     const text = {
-        planning: ["目前階段：統計人數中", "負責人開放選房後就可以選房間。請先確認自己的出席資料正確。"],
-        open: ["目前階段：開放選房", "在你「和大家一起訂」的晚上，點選想住的房間即可加入，可隨時換房。"],
-        locked: ["目前階段：名單已鎖定", "負責人已送出訂房名單，出席與房間都不能再修改。"]
+        planning: ["目前階段：統計人數中", "Now: collecting headcount",
+            "負責人開放選房後就可以選房間。請先確認自己的出席資料正確。", "Room selection opens later. Please make sure your attendance is correct."],
+        open: ["目前階段：開放選房", "Now: room selection is open",
+            "在你「和大家一起訂」的晚上，點選想住的房間即可加入，可隨時換房。", "On nights you book with the team, tap a room to join. You can switch anytime."],
+        locked: ["目前階段：名單已鎖定", "Now: list locked",
+            "負責人已送出訂房名單，出席與房間都不能再修改。", "The booking has been sent. Attendance and rooms can no longer be changed."]
     }[phase];
     banner.className = "phase-banner" + (phase === "locked" ? " is-locked" : "");
-    banner.replaceChildren(el("strong", { text: text[0] }), el("span", { className: "small", text: text[1] }));
+    banner.replaceChildren(
+        el("strong", null, [text[0], el("span", { className: "en", text: text[1] })]),
+        el("span", { className: "small" }, [text[2], el("span", { className: "en", text: text[3] })]));
+}
+
+function renderMyCost(cost, phase) {
+    const card = document.getElementById("myCost");
+    const body = document.getElementById("myCostBody");
+    // 還沒有任何分房時不顯示
+    card.hidden = phase === "planning" && cost.nights.length === 0;
+    body.replaceChildren();
+    if (cost.nights.length === 0) {
+        body.append(el("p", { className: "muted small" }, [bi("你目前沒有和大家一起住的房間，所以不需付團體住宿費。",
+            "You have no team-booked room, so there is no team lodging fee.")]));
+        return;
+    }
+    const head = el("div", { className: "cost-head" }, [
+        el("span", { className: "cost-total", text: money(cost.total) }),
+        cost.paid && !cost.changed
+            ? el("span", { className: "tag-paid", text: "已付款 Paid" })
+            : el("span", { className: "tag-due", text: "未付款 Unpaid" })
+    ]);
+    const list = el("ul", { className: "cost-list" });
+    for (const n of cost.nights) {
+        list.append(el("li", null, [el("span", { text: formatDay(n.day) + " " + n.room }), el("span", { text: money(n.share) })]));
+    }
+    body.append(head, list);
+    if (cost.paid && cost.changed) {
+        body.append(el("p", { className: "notice" }, [bi("你付款後金額有變動（已付 " + money(cost.paid_amount) + "），請和負責人確認。",
+            "Your amount changed after payment (paid " + money(cost.paid_amount) + "). Please check with the organizer.")]));
+    }
+    body.append(el("p", { className: "muted small" }, [bi("每人金額 = 房價 ÷ 實際入住人數，四捨五入到元；有人換房時會變動。",
+        "Per person = room price ÷ current occupants, rounded. It changes when people switch rooms.")]));
+}
+
+/* 統計小方塊：點擊後展開該類別的名單 */
+const STAT_DEFS_LODGING = [
+    ["group", "一起訂", "Team"], ["self", "自己訂", "Self"], ["day_trip", "當日返回", "Day trip"], ["unfilled", "未填寫", "Pending"]
+];
+const STAT_DEFS_DAY = [["going", "會去", "Attending"], ["absent", "沒有去", "Not attending"], ["unfilled", "未填寫", "Pending"]];
+
+function renderStats(d) {
+    const lists = d.lodging ? d.lists : {
+        going: [...d.lists.group, ...d.lists.self, ...d.lists.day_trip], absent: d.lists.absent, unfilled: d.lists.unfilled
+    };
+    const defs = d.lodging ? STAT_DEFS_LODGING : STAT_DEFS_DAY;
+    const wrap = el("div");
+    const grid = el("div", { className: "stats" + (d.lodging ? "" : " cols-3") });
+    const panel = el("div", { className: "list-panel" });
+
+    function show(key) {
+        for (const b of grid.querySelectorAll("button")) {
+            const active = b.dataset.key === key;
+            b.classList.toggle("is-active", active);
+            b.setAttribute("aria-expanded", String(active));
+        }
+        panel.replaceChildren();
+        panel.hidden = !key;
+        if (!key) return;
+        const def = defs.find((x) => x[0] === key);
+        const names = lists[key];
+        panel.append(el("p", { className: "list-title", text: def[1] + " " + def[2] + "（" + names.length + "）" }));
+        if (names.length === 0) {
+            panel.append(el("p", { className: "muted small", text: "沒有人 None" }));
+            return;
+        }
+        const ul = el("ul", { className: "name-list" });
+        for (const n of names) ul.append(el("li", { className: n === me.name ? "is-me" : "", text: n }));
+        panel.append(ul);
+    }
+
+    defs.forEach(([key, zh, en], i) => {
+        const btn = el("button", { type: "button", className: "stat" + (i === 0 ? " is-main" : ""), dataset: { key } },
+            [el("span", { className: "stat-num", text: String(lists[key].length) }),
+             el("span", { className: "stat-label" }, [zh, el("span", { className: "en", text: en })])]);
+        btn.setAttribute("aria-expanded", "false");
+        btn.addEventListener("click", () => {
+            openLists[d.id] = openLists[d.id] === key ? null : key;
+            show(openLists[d.id]);
+        });
+        grid.append(btn);
+    });
+    wrap.append(grid, panel);
+    show(openLists[d.id] || null);
+    return wrap;
 }
 
 function renderDateCard(d, phase) {
     const isGroup = d.my_mode === "group";
     const card = el("article", { className: "card date-card" });
-    const c = d.counts;
     card.append(el("div", { className: "date-head" }, [
         el("h2", { className: "date-title" }, [formatDay(d.day),
-            d.lodging ? el("span", { className: "night-tag", text: "當晚住宿" }) : null]),
-        el("span", { className: "my-mode" + (isGroup ? "" : " is-other"), text: "我：" + modeLabel(d.my_mode, d.lodging) })
+            d.lodging ? el("span", { className: "night-tag", text: "當晚住宿 Overnight" }) : null]),
+        el("span", { className: "my-mode" + (isGroup ? "" : " is-other") },
+            ["我 Me：" + modeLabel(d.my_mode, d.lodging), el("span", { className: "en", text: modeLabelEn(d.my_mode, d.lodging) })])
     ]));
+    card.append(renderStats(d));
+    card.append(el("p", { className: "muted small hint" }, [bi("點數字可以看名單。", "Tap a number to see who.")]));
 
     if (!d.lodging) {
-        // 單日比賽或最後一天：只統計出席，不安排住宿
-        card.append(el("div", { className: "stats cols-3" }, [
-            stat(c.group + c.self + c.day_trip, "會去", true), stat(c.absent, "沒有去"), stat(c.unfilled, "未填寫")
-        ]));
-        card.append(el("p", { className: "notice", text: "隔天沒有比賽，這天不需安排住宿。" }));
+        card.append(el("p", { className: "notice" }, [bi("隔天沒有比賽，這天不需安排住宿。", "No game the next day, so no stay is needed.")]));
         return card;
     }
-
-    card.append(el("div", { className: "stats" }, [
-        stat(c.group, "一起訂", true), stat(c.self, "自己訂"), stat(c.day_trip, "當日返回"), stat(c.unfilled, "未填寫")
-    ]));
-
     if (!isGroup) {
-        card.append(el("p", { className: "notice", text: "只有當天「和大家一起訂」的人可以看到名單與分房。" }));
+        card.append(el("p", { className: "notice" }, [bi("只有當晚「和大家一起訂」的人可以選房。", "Only members booking with the team can choose rooms.")]));
         return card;
     }
-
     if (phase === "planning" || !d.rooms) {
-        const list = el("ul", { className: "name-list" });
-        for (const n of d.group_names) list.append(el("li", { className: n === me.name ? "is-me" : "", text: n }));
-        card.append(el("h3", { text: "一起訂的人" }), list);
-        if (phase === "planning") card.append(el("p", { className: "notice", text: "負責人開放選房後，就可以在這裡選房間。" }));
+        card.append(el("p", { className: "notice" }, [bi("負責人開放選房後，就可以在這裡選房間。", "You can pick a room here once selection opens.")]));
         return card;
     }
-
     if (d.rooms.length === 0) {
-        card.append(el("p", { className: "notice", text: "這一晚還沒有設定房間。" }));
+        card.append(el("p", { className: "notice" }, [bi("這一晚還沒有設定房間。", "No rooms have been set for this night yet.")]));
         return card;
     }
     const grid = el("div", { className: "rooms" });
     for (const room of d.rooms) grid.append(renderRoom(room, d, phase));
     card.append(grid);
     if (phase === "open" && !d.my_room_id) {
-        card.append(el("p", { className: "notice", text: "你這晚還沒選房間。" }));
+        card.append(el("p", { className: "notice" }, [bi("你這晚還沒選房間。", "You haven't picked a room for this night.")]));
     }
     return card;
-}
-
-function stat(num, label, isMain) {
-    return el("div", { className: "stat" + (isMain ? " is-main" : "") },
-        [el("span", { className: "stat-num", text: String(num) }), el("span", { className: "stat-label", text: label })]);
 }
 
 function renderRoom(room, d, phase) {
@@ -264,18 +342,29 @@ function renderRoom(room, d, phase) {
         el("span", { className: "room-label", text: room.label }),
         el("span", { className: "room-cap", text: room.occupants.length + " / " + room.capacity })
     ]));
+    if (room.price > 0) {
+        // 加入後每人金額：自己若還不在房內，人數 +1 來試算
+        const n = mine ? room.occupants.length : room.occupants.length + 1;
+        const ifJoin = Math.round(room.price / Math.min(Math.max(n, 1), room.capacity));
+        box.append(el("div", { className: "room-price" }, [
+            el("span", { text: "每晚 " + money(room.price) + " / night" }),
+            el("span", { className: "room-share", text: (mine ? "目前每人 Now " : "加入後每人 If you join ") + money(mine ? room.share_now : ifJoin) }),
+            el("span", { className: "muted", text: "住滿每人 When full " + money(room.share_full) })
+        ]));
+    }
     const beds = el("ul", { className: "beds" });
     for (const o of room.occupants) beds.append(el("li", { className: o.member_id === me.id ? "is-me" : "", text: o.name }));
-    for (let i = room.occupants.length; i < room.capacity; i++) beds.append(el("li", { className: "is-empty", text: "空床位" }));
+    for (let i = room.occupants.length; i < room.capacity; i++) beds.append(el("li", { className: "is-empty", text: "空床位 Open" }));
     box.append(beds);
 
     if (phase === "open") {
         if (mine) {
-            box.append(el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "離開這間",
+            box.append(el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "離開這間 Leave",
                 onclick: () => leaveRoom(d.id) }));
         } else {
             box.append(el("button", { type: "button", className: "btn btn-primary btn-sm",
-                text: d.my_room_id ? "換到這間" : "住這間", disabled: full, onclick: () => joinRoom(room.id) }));
+                text: full ? "已滿 Full" : (d.my_room_id ? "換到這間 Move here" : "住這間 Join"), disabled: full,
+                onclick: () => joinRoom(room.id) }));
         }
     }
     return box;
@@ -284,7 +373,7 @@ function renderRoom(room, d, phase) {
 async function joinRoom(roomId) {
     try {
         await Api.post("api/rooms/" + roomId + "/join");
-        showToast("已加入房間");
+        showToast("已加入房間 Joined");
     } catch (error) {
         showToast(error.message);
     }
@@ -294,7 +383,7 @@ async function joinRoom(roomId) {
 async function leaveRoom(dateId) {
     try {
         await Api.post("api/rooms/leave", { date_id: dateId });
-        showToast("已離開房間");
+        showToast("已離開房間 Left the room");
     } catch (error) {
         showToast(error.message);
     }

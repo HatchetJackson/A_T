@@ -190,3 +190,59 @@ textarea { resize: vertical; }
 .btn-block { width: 100%; min-height: 50px; font-size: 1.05rem; }
 .admin-link { justify-self: end; font-size: .8rem; color: var(--muted); text-decoration: none; padding: .3rem .2rem; }
 .admin-link:hover, .admin-link:focus-visible { color: var(--brand); text-decoration: underline; }
+
+/* ---- 雙語：英文為輔，字小一號 ---- */
+.en { display: block; font-size: .78em; font-weight: 400; color: var(--muted); line-height: 1.3; margin-top: .1rem; }
+.btn .en, .topbar .en { color: inherit; opacity: .85; }
+.en-inline, .brand-en { font-size: .7em; font-weight: 500; opacity: .85; margin-left: .25rem; }
+.phase-banner .en { color: inherit; opacity: .8; }
+.phase-banner strong .en { font-weight: 600; }
+.mode-options label > span { display: block; }
+.my-mode .en { display: inline; margin-left: .3rem; color: inherit; opacity: .8; }
+
+/* ---- 可點擊的統計方塊 ---- */
+button.stat { font: inherit; color: inherit; border: 2px solid transparent; cursor: pointer; width: 100%; }
+button.stat:hover { border-color: var(--line); }
+button.stat.is-active { border-color: var(--brand); background: var(--surface); }
+.stat-label .en { font-size: .9em; }
+.list-panel { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+.list-title { font-weight: 700; font-size: .9rem; margin-bottom: .4rem; }
+.list-panel .name-list li { background: var(--surface); }
+.hint { margin: -4px 0 0; }
+
+/* ---- 房價 ---- */
+.room-price { display: grid; gap: 2px; font-size: .85rem; padding: 6px 8px; border-radius: 8px; background: var(--warn-soft); }
+.room-share { font-weight: 700; color: var(--brand); }
+
+/* ---- 我的住宿費 ---- */
+.cost-card { border-left: 5px solid var(--accent); }
+.cost-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .5rem; }
+.cost-total { font-size: 1.6rem; font-weight: 800; }
+.cost-list { list-style: none; padding: 0; margin: 0 0 .6rem; display: grid; gap: 4px; }
+.cost-list li { display: flex; justify-content: space-between; gap: .5rem; padding: .35rem .5rem; background: var(--bg); border-radius: 8px; font-size: .92rem; }
+.tag-paid, .tag-due, .tag-warn { font-size: .8rem; font-weight: 700; padding: .15rem .55rem; border-radius: 999px; white-space: nowrap; }
+.tag-paid { background: #e3f3e6; color: #2e6b3a; }
+.tag-due { background: var(--brand-soft); color: var(--brand); }
+.tag-warn { background: var(--warn-soft); color: var(--warn-ink); }
+
+/* ---- 付款管理 ---- */
+.pay-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.pay-summary > div { background: var(--bg); border-radius: 10px; padding: 8px; display: grid; gap: 2px; }
+.pay-summary strong { font-size: 1.1rem; }
+.pay-k { font-size: .78rem; color: var(--muted); }
+.pay-filter { display: flex; align-items: center; gap: .4rem; font-size: .9rem; margin-bottom: 6px; }
+.pay-filter input, .toggle input { width: auto; min-height: 0; accent-color: var(--brand); }
+.pay-table td { vertical-align: top; white-space: normal; }
+.pay-table td.num { white-space: nowrap; font-weight: 700; }
+.pay-nights { display: grid; gap: 2px; font-size: .85rem; }
+.pay-status { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pay-table tr.is-paid td { background: #f3faf4; }
+.toggle { display: inline-flex; align-items: center; gap: .3rem; font-size: .88rem; cursor: pointer; }
+.price-input { width: 120px; min-height: 36px; padding: .3rem .5rem; }
+/* grid 子元素預設 min-width:auto 會被寬表格撐開，造成手機橫向捲動 */
+.container > *, .card, .dates > * { min-width: 0; }
+.pay-status .btn { white-space: nowrap; }
+@media (max-width: 520px) {
+  .pay-table th:nth-child(2), .pay-table td:nth-child(2) { display: none; }
+}
+.pay-summary strong { font-size: 1rem; white-space: nowrap; }

@@ -56,8 +56,11 @@ def rooms_with_occupants(db: Session, date_id: int) -> list[dict]:
     out = []
     for r in rooms:
         t = types[r.room_type_id]
-        out.append({"id": r.id, "label": r.label, "type": t.name,
-                    "capacity": t.capacity, "occupants": occ.get(r.id, [])})
+        people = occ.get(r.id, [])
+        out.append({"id": r.id, "label": r.label, "type": t.name, "capacity": t.capacity,
+                    "price": t.price, "occupants": people,
+                    "share_now": share_of(t.price, len(people)),
+                    "share_full": share_of(t.price, t.capacity)})
     return out
 
 
@@ -85,3 +88,52 @@ def remove_assignments_not_group(db: Session, member_id: int):
                                                    Attendance.mode == "group")
     db.execute(delete(Assignment).where(Assignment.member_id == member_id,
                                         Assignment.date_id.not_in(group_dates)))
+
+
+def mode_lists(db: Session, date_id: int) -> dict:
+    """每種出席方式的名單（含未填寫），讓大家互相確認。"""
+    lists = {"group": [], "self": [], "day_trip": [], "absent": [], "unfilled": []}
+    modes = dict(db.execute(select(Attendance.member_id, Attendance.mode)
+                            .where(Attendance.date_id == date_id)).all())
+    for m in db.scalars(select(Member).order_by(Member.name)):
+        lists[modes.get(m.id, "unfilled")].append(m.name)
+    return lists
+
+
+def share_of(price: int, people: int) -> int:
+    """每人分攤金額：房價 ÷ 人數，四捨五入到整數元。"""
+    if people <= 0:
+        return 0
+    return (price * 2 + people) // (people * 2)
+
+
+def member_costs(db: Session) -> dict[int, dict]:
+    """每個人每晚的分攤金額與總額。分攤依「實際入住人數」計算。"""
+    days = {d.id: d.day.isoformat() for d in dates(db)}
+    counts = dict(db.execute(select(Assignment.room_id, func.count())
+                             .group_by(Assignment.room_id)).all())
+    rows = db.execute(
+        select(Assignment.member_id, Assignment.date_id, Room.id, Room.label, RoomType.price)
+        .join(Room, Room.id == Assignment.room_id)
+        .join(RoomType, RoomType.id == Room.room_type_id)
+    ).all()
+    out: dict[int, dict] = {}
+    for mid, did, rid, label, price in rows:
+        share = share_of(price, counts.get(rid, 1))
+        entry = out.setdefault(mid, {"total": 0, "nights": []})
+        entry["nights"].append({"day": days.get(did, ""), "room": label, "share": share})
+        entry["total"] += share
+    for entry in out.values():
+        entry["nights"].sort(key=lambda n: n["day"])
+    return out
+
+
+def payment_rows(db: Session) -> list[dict]:
+    costs = member_costs(db)
+    rows = []
+    for m in db.scalars(select(Member).order_by(Member.name)):
+        c = costs.get(m.id, {"total": 0, "nights": []})
+        rows.append({"member_id": m.id, "name": m.name, "total": c["total"], "nights": c["nights"],
+                     "paid": m.paid, "paid_amount": m.paid_amount,
+                     "changed": m.paid and m.paid_amount != c["total"]})
+    return rows

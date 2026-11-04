@@ -77,7 +77,20 @@ class MemberBulkCreate(BaseModel):
 class RoomTypeCreate(BaseModel):
     name: str = Field(min_length=1, max_length=30)
     capacity: int = Field(ge=1, le=12)
+    price: int = Field(default=0, ge=0, le=100000)
     _c = field_validator("name")(_clean)
+
+
+class RoomTypePrice(BaseModel):
+    price: int = Field(ge=0, le=100000)
+
+
+class ViewerUpdate(BaseModel):
+    is_viewer: bool
+
+
+class PaidUpdate(BaseModel):
+    paid: bool
 
 
 class RoomsCreate(BaseModel):

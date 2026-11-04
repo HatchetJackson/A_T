@@ -91,19 +91,19 @@ def check_csrf(request: Request):
     sent = request.headers.get("x-csrf-token", "")
     expected = request.session.get("csrf", "")
     if not expected or not hmac.compare_digest(sent, expected):
-        raise HTTPException(status_code=403, detail="CSRF 驗證失敗，請重新整理頁面")
+        raise HTTPException(status_code=403, detail="CSRF 驗證失敗，請重新整理頁面 / Security check failed, please refresh")
 
 
 def current_member(request: Request, db: Session = Depends(get_db)) -> Member:
     mid = request.session.get("member_id")
     ver = request.session.get("member_ver")
     if mid is None:
-        raise HTTPException(status_code=401, detail="請先登入")
+        raise HTTPException(status_code=401, detail="請先登入 / Please log in")
     member = db.get(Member, mid)
     if member is None or member.token_version != ver:
         request.session.pop("member_id", None)
         request.session.pop("member_ver", None)
-        raise HTTPException(status_code=401, detail="登入已失效，請重新登入")
+        raise HTTPException(status_code=401, detail="登入已失效，請重新登入 / Session expired, please log in again")
     check_csrf(request)
     return member
 
@@ -116,3 +116,20 @@ def current_admin(request: Request) -> str:
         raise HTTPException(status_code=403, detail="需要管理員權限")
     check_csrf(request)
     return email
+
+
+def current_payment_manager(request: Request, db: Session = Depends(get_db)) -> str:
+    """付款資料只給管理員或「檢視者」成員。每次請求都重新查資料庫，取消檢視者後立即失效。"""
+    from .config import ADMIN_EMAILS
+
+    email = request.session.get("admin_email")
+    if email and email in ADMIN_EMAILS:
+        check_csrf(request)
+        return "admin"
+    mid = request.session.get("member_id")
+    member = db.get(Member, mid) if mid is not None else None
+    if (member is None or member.token_version != request.session.get("member_ver")
+            or not member.is_viewer):
+        raise HTTPException(status_code=403, detail="需要檢視者權限 / Viewer permission required")
+    check_csrf(request)
+    return "viewer"

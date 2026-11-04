@@ -3,33 +3,45 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>比賽住宿登記</title>
+  <title>比賽住宿登記 Lodging Sign-up</title>
   <link rel="stylesheet" href="css/style.css">
   <script src="js/api.js" defer></script>
+  <script src="js/payments.js" defer></script>
   <script src="js/app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <h1 class="brand">比賽住宿登記</h1>
+      <h1 class="brand">比賽住宿登記 <span class="brand-en">Lodging Sign-up</span></h1>
       <div class="me" id="meBox" hidden>
         <span class="me-name" id="meName"></span>
-        <button type="button" class="btn btn-ghost btn-sm" id="editAttendBtn">修改出席</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">登出</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="editAttendBtn">修改出席 Edit</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">登出 Log out</button>
       </div>
     </div>
   </header>
 
   <main class="container" id="main" hidden>
     <section class="hotel card" id="hotel" aria-labelledby="hotelTitle">
-      <h2 class="section-label" id="hotelTitle">住宿旅館</h2>
+      <h2 class="section-label" id="hotelTitle">住宿旅館 Hotel</h2>
       <div id="hotelBody"></div>
     </section>
 
     <section class="phase-banner" id="phaseBanner" aria-live="polite"></section>
 
-    <section aria-label="比賽日期">
+    <section class="card cost-card" id="myCost" aria-labelledby="costTitle" hidden>
+      <h2 class="section-label" id="costTitle">我的住宿費 My lodging cost</h2>
+      <div id="myCostBody"></div>
+    </section>
+
+    <section aria-label="比賽日期 Dates">
       <div class="dates" id="dates"></div>
+    </section>
+
+    <section class="card" id="paymentsPanel" aria-labelledby="payTitle" hidden>
+      <h2 id="payTitle">付款管理 <span class="en-inline">Payments</span></h2>
+      <p class="muted small">只有檢視者看得到這個區塊。標記已付款後，若之後金額變動會提醒你。<span class="en">Visible to viewers only. You will be alerted if an amount changes after it was marked as paid.</span></p>
+      <div id="paymentsBody"></div>
     </section>
   </main>
 
@@ -38,22 +50,22 @@
   <!-- 登入視窗：選名字 + 個人碼 -->
   <dialog class="modal modal-login" id="loginDialog" aria-labelledby="loginTitle">
     <form id="loginForm" class="modal-body" novalidate>
-      <p class="login-eyebrow">比賽住宿登記</p>
-      <h2 id="loginTitle">你是誰？</h2>
-      <p class="muted">請選擇你的名字，並輸入負責人給你的個人碼。</p>
+      <p class="login-eyebrow">比賽住宿登記 · Lodging Sign-up</p>
+      <h2 id="loginTitle">你是誰？ <span class="en">Who are you?</span></h2>
+      <p class="muted">請選擇你的名字，並輸入負責人給你的個人碼。<span class="en">Select your name and enter the personal code from the organizer.</span></p>
       <label class="field">
-        <span>名字</span>
+        <span>名字 Name</span>
         <select id="memberSelect" required>
-          <option value="">請選擇</option>
+          <option value="">請選擇 Select</option>
         </select>
       </label>
       <label class="field">
-        <span>個人碼</span>
+        <span>個人碼 Personal code</span>
         <input id="codeInput" type="text" inputmode="text" autocomplete="off"
-               autocapitalize="characters" maxlength="12" placeholder="例如 7KQ4MZ" required>
+               autocapitalize="characters" maxlength="12" placeholder="例如 e.g. 7KQ4MZ" required>
       </label>
       <p class="form-error" id="loginError" role="alert"></p>
-      <button type="submit" class="btn btn-primary btn-block" id="loginSubmit">登入</button>
+      <button type="submit" class="btn btn-primary btn-block" id="loginSubmit">登入 Log in</button>
       <a class="admin-link" href="admin.html">管理員登入</a>
     </form>
   </dialog>
@@ -61,13 +73,13 @@
   <!-- 出席日期視窗 -->
   <dialog class="modal" id="attendDialog" aria-labelledby="attendTitle">
     <form id="attendForm" class="modal-body" novalidate>
-      <h2 id="attendTitle">你哪幾天會去比賽？</h2>
-      <p class="muted" id="attendHint">每一天都要選一個選項。</p>
+      <h2 id="attendTitle">你哪幾天會去比賽？ <span class="en">Which days will you attend?</span></h2>
+      <p class="muted" id="attendHint"></p>
       <div class="attend-list" id="attendList"></div>
       <p class="form-error" id="attendError" role="alert"></p>
       <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" id="skipBtn" hidden>沿用上次（Skip）</button>
-        <button type="submit" class="btn btn-primary" id="attendSubmit">儲存</button>
+        <button type="button" class="btn btn-ghost" id="skipBtn" hidden>沿用上次 Skip</button>
+        <button type="submit" class="btn btn-primary" id="attendSubmit">儲存 Save</button>
       </div>
     </form>
   </dialog>

@@ -10,7 +10,7 @@ from . import services as sv
 from .db import (Assignment, Attendance, CompetitionDate, Member, Room,
                  RoomType, get_db)
 from .schemas import (DateRangeCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
-                      RoomTypeCreate, SettingsUpdate)
+                      RoomTypeCreate, RoomTypePrice, SettingsUpdate, ViewerUpdate)
 from .security import current_admin, generate_code, hash_code
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(current_admin)])
@@ -31,9 +31,9 @@ def overview(db: Session = Depends(get_db)):
         "dates": [{"id": d.id, "day": d.day.isoformat(), "lodging": d.id in lodging,
                    "counts": sv.date_counts(db, d.id, len(members)),
                    "rooms": sv.rooms_with_occupants(db, d.id)} for d in ds],
-        "members": [{"id": m.id, "name": m.name, "submitted": m.submitted,
+        "members": [{"id": m.id, "name": m.name, "submitted": m.submitted, "is_viewer": m.is_viewer,
                      "attendance": att.get(m.id, {})} for m in members],
-        "room_types": [{"id": t.id, "name": t.name, "capacity": t.capacity}
+        "room_types": [{"id": t.id, "name": t.name, "capacity": t.capacity, "price": t.price}
                        for t in db.scalars(select(RoomType).order_by(RoomType.capacity))],
     }
 
@@ -139,12 +139,32 @@ def delete_member(member_id: int, db: Session = Depends(get_db)):
 # ---- 房型與房間 ----
 @router.post("/room-types")
 def add_room_type(body: RoomTypeCreate, db: Session = Depends(get_db)):
-    db.add(RoomType(name=body.name, capacity=body.capacity))
+    db.add(RoomType(name=body.name, capacity=body.capacity, price=body.price))
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="這個房型已存在")
+    return {"ok": True}
+
+
+@router.put("/room-types/{type_id}")
+def update_room_price(type_id: int, body: RoomTypePrice, db: Session = Depends(get_db)):
+    t = db.get(RoomType, type_id)
+    if t is None:
+        raise HTTPException(status_code=404, detail="找不到房型")
+    t.price = body.price
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/members/{member_id}/viewer")
+def set_viewer(member_id: int, body: ViewerUpdate, db: Session = Depends(get_db)):
+    m = db.get(Member, member_id)
+    if m is None:
+        raise HTTPException(status_code=404, detail="找不到成員")
+    m.is_viewer = body.is_viewer
+    db.commit()
     return {"ok": True}
 
 

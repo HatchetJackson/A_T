@@ -2,7 +2,7 @@
 from datetime import date
 
 from sqlalchemy import (Boolean, Date, ForeignKey, Integer, String,
-                        UniqueConstraint, create_engine)
+                        UniqueConstraint, create_engine, inspect, text)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 from .config import DATABASE_URL
@@ -48,6 +48,11 @@ class Member(Base):
     # 重設個人碼時 +1，讓舊的登入 session 全部失效
     token_version: Mapped[int] = mapped_column(Integer, default=0)
     submitted: Mapped[bool] = mapped_column(Boolean, default=False)
+    # 檢視者：負責訂旅館的幹部，可看所有人應付金額並標記付款
+    is_viewer: Mapped[bool] = mapped_column(Boolean, default=False)
+    paid: Mapped[bool] = mapped_column(Boolean, default=False)
+    # 標記已付款當下的金額；之後金額若變動，畫面會提醒
+    paid_amount: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class Attendance(Base):
@@ -64,6 +69,7 @@ class RoomType(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(30), unique=True)
     capacity: Mapped[int] = mapped_column(Integer)
+    price: Mapped[int] = mapped_column(Integer, default=0)  # 每間每晚房價（新台幣）
 
 
 class Room(Base):
@@ -84,8 +90,32 @@ class Assignment(Base):
     date_id: Mapped[int] = mapped_column(ForeignKey("competition_dates.id"))
 
 
+# 既有資料表要補的欄位：create_all 只會建立新資料表，不會替舊資料表加欄位，
+# 所以在這裡用 ALTER TABLE 補上，原有資料不受影響。
+_ADDED_COLUMNS = {
+    "members": {
+        "is_viewer": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "paid": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "paid_amount": "INTEGER NOT NULL DEFAULT 0",
+    },
+    "room_types": {"price": "INTEGER NOT NULL DEFAULT 0"},
+}
+
+
+def _upgrade_schema():
+    inspector = inspect(engine)
+    with engine.begin() as conn:
+        for table, cols in _ADDED_COLUMNS.items():
+            existing = {c["name"] for c in inspector.get_columns(table)}
+            for name, ddl in cols.items():
+                if name not in existing:
+                    # 表名與欄位名來自上方固定字典，不是使用者輸入，沒有 SQL injection 風險
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+
+
 def init_db():
     Base.metadata.create_all(engine)
+    _upgrade_schema()
     with SessionLocal() as db:
         if db.get(AppSettings, 1) is None:
             db.add(AppSettings(id=1))

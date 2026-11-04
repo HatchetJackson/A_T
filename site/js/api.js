@@ -71,18 +71,28 @@ function el(tag, props, children) {
 }
 
 const MODE_LABELS = { group: "和大家一起訂", self: "自己訂", day_trip: "當日返回", absent: "沒有去" };
+const MODE_EN = { group: "Book with team", self: "Book myself", day_trip: "Day trip, no stay", absent: "Not attending" };
 /* 不需住宿的日期只有兩個選項；「會去」在資料庫存成 day_trip */
 const DAY_ONLY_LABELS = { day_trip: "會去", absent: "沒有去" };
+const DAY_ONLY_EN = { day_trip: "Attending", absent: "Not attending" };
 
 function modeLabel(mode, lodging) {
     if (!lodging) return mode === "absent" ? "沒有去" : "會去";
     return MODE_LABELS[mode];
 }
 
-function nextDay(iso) {
-    const [y, m, d] = iso.split("-").map(Number);
-    const t = new Date(y, m - 1, d + 1);
-    return (t.getMonth() + 1) + "/" + t.getDate();
+function modeLabelEn(mode, lodging) {
+    if (!lodging) return mode === "absent" ? "Not attending" : "Attending";
+    return MODE_EN[mode];
+}
+
+/* 中文為主、英文為輔的雙語文字 */
+function bi(zh, en, className) {
+    return el("span", { className: className || "" }, [zh, el("span", { className: "en", text: en })]);
+}
+
+function money(n) {
+    return "NT$ " + Number(n || 0).toLocaleString("en-US");
 }
 
 function formatDay(iso) {

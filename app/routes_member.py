@@ -22,7 +22,7 @@ def session_info(request: Request, db: Session = Depends(get_db)):
     if mid is not None:
         m = db.get(Member, mid)
         if m and m.token_version == request.session.get("member_ver"):
-            member = {"id": m.id, "name": m.name, "submitted": m.submitted}
+            member = {"id": m.id, "name": m.name, "submitted": m.submitted, "is_viewer": m.is_viewer}
     return {"csrf": csrf, "member": member, "is_admin": bool(request.session.get("admin_email"))}
 
 
@@ -37,16 +37,17 @@ def member_login(body: MemberLogin, request: Request, db: Session = Depends(get_
     check_csrf(request)
     keys = (f"ip:{client_ip(request)}", f"m:{body.member_id}")
     if login_limiter.blocked(*keys):
-        raise HTTPException(status_code=429, detail="嘗試次數過多，請 10 分鐘後再試")
+        raise HTTPException(status_code=429, detail="嘗試次數過多，請 10 分鐘後再試 / Too many attempts, please try again in 10 minutes")
     member = db.get(Member, body.member_id)
     if member is None or not verify_code(body.code, member):
         login_limiter.fail(*keys)
         # 不區分「名字不存在」與「碼錯誤」，避免洩漏資訊
-        raise HTTPException(status_code=401, detail="名字或個人碼錯誤")
+        raise HTTPException(status_code=401, detail="名字或個人碼錯誤 / Incorrect name or code")
     login_limiter.reset(f"m:{body.member_id}")
     request.session["member_id"] = member.id
     request.session["member_ver"] = member.token_version
-    return {"id": member.id, "name": member.name, "submitted": member.submitted}
+    return {"id": member.id, "name": member.name, "submitted": member.submitted,
+            "is_viewer": member.is_viewer}
 
 
 @router.post("/logout")
@@ -74,17 +75,17 @@ def my_attendance(member: Member = Depends(current_member), db: Session = Depend
 def update_attendance(body: AttendanceUpdate, member: Member = Depends(current_member),
                       db: Session = Depends(get_db)):
     if sv.settings(db).phase == "locked":
-        raise HTTPException(status_code=409, detail="名單已鎖定，如需修改請聯絡負責人")
+        raise HTTPException(status_code=409, detail="名單已鎖定，如需修改請聯絡負責人 / The list is locked. Please contact the organizer.")
     ds = sv.dates(db)
     all_ids = {d.id for d in ds}
     lodging = sv.lodging_ids(ds)
     sent = {e.date_id: e.mode for e in body.entries}
     # 必須每一天都填，且不能有不存在的日期
     if set(sent) != all_ids:
-        raise HTTPException(status_code=422, detail="請完成每一個比賽日期的選擇")
+        raise HTTPException(status_code=422, detail="請完成每一個比賽日期的選擇 / Please answer for every date")
     # 不需住宿的日期只能選「會去」或「沒去」
     if any(mode in ("group", "self") and did not in lodging for did, mode in sent.items()):
-        raise HTTPException(status_code=422, detail="不需住宿的日期只能選「會去」或「沒去」")
+        raise HTTPException(status_code=422, detail="不需住宿的日期只能選「會去」或「沒去」 / Days without lodging can only be Attending or Not attending")
     db.execute(delete(Attendance).where(Attendance.member_id == member.id))
     for date_id, mode in sent.items():
         db.add(Attendance(member_id=member.id, date_id=date_id, mode=mode))
@@ -105,10 +106,12 @@ def board(member: Member = Depends(current_member), db: Session = Depends(get_db
     for d in ds:
         my_mode = sv.mode_of(db, member.id, d.id)
         item = {"id": d.id, "day": d.day.isoformat(), "my_mode": my_mode,
-                "lodging": d.id in lodging, "counts": sv.date_counts(db, d.id, total)}
-        # 只有當天「一起訂」的人才拿得到名單與分房資料（後端過濾，不是前端隱藏）
+                "lodging": d.id in lodging, "counts": sv.date_counts(db, d.id, total),
+                # 各出席方式的名單：所有登入的成員都看得到，方便互相確認
+                "lists": sv.mode_lists(db, d.id)}
+        # 分房資料只給當天「一起訂」的人（後端過濾，不是前端隱藏）
         if my_mode == "group":
-            item["group_names"] = sv.group_names(db, d.id)
+            item["group_names"] = item["lists"]["group"]
             if s.phase != "planning":
                 item["rooms"] = sv.rooms_with_occupants(db, d.id)
                 mine = db.scalar(select(Assignment.room_id).where(
@@ -118,19 +121,23 @@ def board(member: Member = Depends(current_member), db: Session = Depends(get_db
     hotel = None
     if s.hotel_name:
         hotel = {"name": s.hotel_name, "address": s.hotel_address, "phone": s.hotel_phone}
-    return {"phase": s.phase, "hotel": hotel, "dates": out}
+    mine = sv.member_costs(db).get(member.id, {"total": 0, "nights": []})
+    cost = {**mine, "paid": member.paid, "paid_amount": member.paid_amount,
+            "changed": member.paid and member.paid_amount != mine["total"]}
+    return {"phase": s.phase, "hotel": hotel, "dates": out, "my_cost": cost,
+            "is_viewer": member.is_viewer}
 
 
 @router.post("/rooms/{room_id}/join")
 def join_room(room_id: int, member: Member = Depends(current_member), db: Session = Depends(get_db)):
     if sv.settings(db).phase != "open":
-        raise HTTPException(status_code=409, detail="目前不是開放選房階段")
+        raise HTTPException(status_code=409, detail="目前不是開放選房階段 / Room selection is not open")
     # 鎖住這間房（Postgres: SELECT ... FOR UPDATE），避免兩人同時搶最後一個床位
     room = db.scalar(select(Room).where(Room.id == room_id).with_for_update())
     if room is None:
-        raise HTTPException(status_code=404, detail="找不到這間房")
+        raise HTTPException(status_code=404, detail="找不到這間房 / Room not found")
     if sv.mode_of(db, member.id, room.date_id) != "group":
-        raise HTTPException(status_code=403, detail="你這天不是「和大家一起訂」，無法選房")
+        raise HTTPException(status_code=403, detail="你這天不是「和大家一起訂」，無法選房 / Only team-booking members can choose rooms")
     capacity = db.get(RoomType, room.room_type_id).capacity
     current = db.scalar(select(Assignment).where(Assignment.member_id == member.id,
                                                  Assignment.date_id == room.date_id))
@@ -138,7 +145,7 @@ def join_room(room_id: int, member: Member = Depends(current_member), db: Sessio
         return {"ok": True}
     used = db.scalar(select(func.count()).select_from(Assignment).where(Assignment.room_id == room.id))
     if used >= capacity:
-        raise HTTPException(status_code=409, detail="這間房已滿")
+        raise HTTPException(status_code=409, detail="這間房已滿 / This room is full")
     if current:  # 換房：先離開原本的房間
         db.delete(current)
         db.flush()
@@ -147,14 +154,14 @@ def join_room(room_id: int, member: Member = Depends(current_member), db: Sessio
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="選房衝突，請重新整理後再試")
+        raise HTTPException(status_code=409, detail="選房衝突，請重新整理後再試 / Conflict, please refresh and try again")
     return {"ok": True}
 
 
 @router.post("/rooms/leave")
 def leave_room(body: LeaveRoom, member: Member = Depends(current_member), db: Session = Depends(get_db)):
     if sv.settings(db).phase != "open":
-        raise HTTPException(status_code=409, detail="目前不是開放選房階段")
+        raise HTTPException(status_code=409, detail="目前不是開放選房階段 / Room selection is not open")
     db.execute(delete(Assignment).where(Assignment.member_id == member.id,
                                         Assignment.date_id == body.date_id))
     db.commit()

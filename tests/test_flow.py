@@ -147,6 +147,59 @@ def test_full_flow(admin):
     assert hua.get("/api/attendance").json()["submitted"] is False
 
 
+def test_prices_viewer_payments(admin):
+    admin.put("/api/admin/settings", json={"phase": "open", "hotel_name": "飯店"})
+    admin.post("/api/admin/dates", json={"start": "2027-01-10", "end": "2027-01-12"})
+    ov = admin.get("/api/admin/overview").json()
+    n1, n2 = [d["id"] for d in ov["dates"] if d["day"] in ("2027-01-10", "2027-01-11")]
+    assert admin.post("/api/admin/room-types", json={"name": "三人房", "capacity": 3, "price": 3000}).status_code == 200
+    assert admin.post("/api/admin/room-types", json={"name": "貴房", "capacity": 2, "price": -5}).status_code == 422
+    tid = next(t["id"] for t in admin.get("/api/admin/overview").json()["room_types"] if t["name"] == "三人房")
+    for n in (n1, n2):
+        admin.post("/api/admin/rooms", json={"date_id": n, "room_type_id": tid, "count": 1})
+    names = admin.post("/api/admin/members/bulk", json={"names": ["P1", "P2", "Boss"]}).json()["created"]
+    cs = {c["name"]: login(c["id"], c["code"]) for c in names}
+    ids = {c["name"]: c["id"] for c in names}
+    for c in cs.values():
+        entries = [{"date_id": d["id"], "mode": ("group" if d["id"] in (n1, n2) else "day_trip") if d["lodging"] else "day_trip"}
+                   for d in c.get("/api/attendance").json()["dates"]]
+        assert c.put("/api/attendance", json={"entries": entries}).status_code == 200
+    rooms = {d["id"]: d["rooms"] for d in admin.get("/api/admin/overview").json()["dates"]}
+    r1 = next(r["id"] for r in rooms[n1] if r["type"] == "三人房")
+    r2 = next(r["id"] for r in rooms[n2] if r["type"] == "三人房")
+    cs["P1"].post(f"/api/rooms/{r1}/join"); cs["P2"].post(f"/api/rooms/{r1}/join"); cs["P1"].post(f"/api/rooms/{r2}/join")
+    b = cs["P1"].get("/api/board").json()
+    # 實際入住人數分攤：第一晚 3000/2=1500，第二晚一人住 3000
+    assert b["my_cost"]["total"] == 4500 and b["is_viewer"] is False
+    room = next(r for r in next(d for d in b["dates"] if d["id"] == n1)["rooms"] if r["id"] == r1)
+    assert room["share_now"] == 1500 and room["share_full"] == 1000
+    # 任何人都看得到各類別名單（含未填寫）
+    lists = next(d for d in b["dates"] if d["id"] == n1)["lists"]
+    assert {"P1", "P2", "Boss"} <= set(lists["group"]) and isinstance(lists["unfilled"], list)
+
+    # 一般成員不能看付款或標記
+    assert cs["P1"].get("/api/payments").status_code == 403
+    assert cs["P1"].post(f"/api/payments/{ids['P1']}", json={"paid": True}).status_code == 403
+    # 設為檢視者後可以
+    assert admin.post(f"/api/admin/members/{ids['Boss']}/viewer", json={"is_viewer": True}).status_code == 200
+    pay = cs["Boss"].get("/api/payments")
+    assert pay.status_code == 200
+    row = next(r for r in pay.json()["rows"] if r["name"] == "P1")
+    assert row["total"] == 4500 and len(row["nights"]) == 2
+    assert cs["Boss"].post(f"/api/payments/{ids['P1']}", json={"paid": True}).status_code == 200
+    assert cs["P1"].get("/api/board").json()["my_cost"]["paid"] is True
+    # 檢視者不能動管理功能
+    assert cs["Boss"].get("/api/admin/overview").status_code == 403
+    # 金額變動要提醒
+    admin.put(f"/api/admin/room-types/{tid}", json={"price": 3600})
+    c = cs["P1"].get("/api/board").json()["my_cost"]
+    assert c["total"] == 5400 and c["changed"] is True and c["paid_amount"] == 4500
+    # 取消檢視者後立即失效
+    admin.post(f"/api/admin/members/{ids['Boss']}/viewer", json={"is_viewer": False})
+    assert cs["Boss"].get("/api/payments").status_code == 403
+    assert admin.get("/api/payments").status_code == 200
+
+
 def test_rate_limit():
     login_limiter.reset("ip:testclient")
     c = client()
