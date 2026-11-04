@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 Mode = Literal["group", "self", "day_trip", "absent"]
 Phase = Literal["planning", "open", "locked"]
@@ -45,8 +45,17 @@ class SettingsUpdate(BaseModel):
         return v
 
 
-class DateCreate(BaseModel):
-    day: date
+class DateRangeCreate(BaseModel):
+    start: date
+    end: date
+
+    @model_validator(mode="after")
+    def check_range(self):
+        if self.end < self.start:
+            raise ValueError("結束日期不可早於開始日期")
+        if (self.end - self.start).days > 13:
+            raise ValueError("一次最多新增 14 天")
+        return self
 
 
 class MemberCreate(BaseModel):
@@ -75,10 +84,6 @@ class RoomsCreate(BaseModel):
     date_id: int
     room_type_id: int
     count: int = Field(ge=1, le=30)
-
-
-class JoinRoom(BaseModel):
-    pass
 
 
 class LeaveRoom(BaseModel):

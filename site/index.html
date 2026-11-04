@@ -36,8 +36,9 @@
   <p class="toast" id="toast" role="status" hidden></p>
 
   <!-- 登入視窗：選名字 + 個人碼 -->
-  <dialog class="modal" id="loginDialog" aria-labelledby="loginTitle">
+  <dialog class="modal modal-login" id="loginDialog" aria-labelledby="loginTitle">
     <form id="loginForm" class="modal-body" novalidate>
+      <p class="login-eyebrow">比賽住宿登記</p>
       <h2 id="loginTitle">你是誰？</h2>
       <p class="muted">請選擇你的名字，並輸入負責人給你的個人碼。</p>
       <label class="field">
@@ -52,9 +53,8 @@
                autocapitalize="characters" maxlength="12" placeholder="例如 7KQ4MZ" required>
       </label>
       <p class="form-error" id="loginError" role="alert"></p>
-      <div class="modal-actions">
-        <button type="submit" class="btn btn-primary" id="loginSubmit">登入</button>
-      </div>
+      <button type="submit" class="btn btn-primary btn-block" id="loginSubmit">登入</button>
+      <a class="admin-link" href="admin.html">管理員登入</a>
     </form>
   </dialog>
 

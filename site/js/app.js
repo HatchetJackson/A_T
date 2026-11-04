@@ -105,13 +105,17 @@ async function openAttendance(required, auto) {
 function renderAttendanceForm(dates, locked) {
     attendList.replaceChildren();
     for (const d of dates) {
+        // 需要住宿的晚上有四個選項；不需住宿的日期只有「會去／沒去」
+        const modes = d.lodging ? ["group", "self", "day_trip", "absent"] : ["day_trip", "absent"];
+        const labels = d.lodging ? MODE_LABELS : DAY_ONLY_LABELS;
         const options = el("div", { className: "mode-options" });
-        for (const mode of ["group", "self", "day_trip", "absent"]) {
+        for (const mode of modes) {
             const input = el("input", { type: "radio", name: "d" + d.id, value: mode, checked: d.mode === mode, disabled: locked });
-            options.append(el("label", null, [input, MODE_LABELS[mode]]));
+            options.append(el("label", null, [input, labels[mode]]));
         }
+        const note = d.lodging ? "當晚需住宿" : "不需住宿";
         attendList.append(el("fieldset", { className: "attend-day", dataset: { dateId: String(d.id) } },
-            [el("legend", { text: formatDay(d.day) }), options]));
+            [el("legend", null, [formatDay(d.day), el("span", { className: "date-sub", text: note })]), options]));
     }
     document.getElementById("attendSubmit").disabled = locked || dates.length === 0;
 }
@@ -122,7 +126,7 @@ async function handleAttendance(event) {
     for (const fs of attendList.querySelectorAll(".attend-day")) {
         const picked = fs.querySelector("input:checked");
         if (!picked) {
-            attendError.textContent = "還有日期沒有選擇：" + fs.querySelector("legend").textContent;
+            attendError.textContent = "還有日期沒有選擇：" + fs.querySelector("legend").firstChild.textContent;
             return;
         }
         entries.push({ date_id: Number(fs.dataset.dateId), mode: picked.value });
@@ -190,8 +194,8 @@ function renderHotel(hotel) {
 function renderPhase(phase) {
     const banner = document.getElementById("phaseBanner");
     const text = {
-        planning: ["目前階段：統計人數中", "旅館與房型確定後會開放選房。請確認自己的出席資料正確。"],
-        open: ["目前階段：開放選房", "在你「和大家一起訂」的日期，點選想住的房間即可加入，可隨時換房。"],
+        planning: ["目前階段：統計人數中", "負責人開放選房後就可以選房間。請先確認自己的出席資料正確。"],
+        open: ["目前階段：開放選房", "在你「和大家一起訂」的晚上，點選想住的房間即可加入，可隨時換房。"],
         locked: ["目前階段：名單已鎖定", "負責人已送出訂房名單，出席與房間都不能再修改。"]
     }[phase];
     banner.className = "phase-banner" + (phase === "locked" ? " is-locked" : "");
@@ -201,12 +205,22 @@ function renderPhase(phase) {
 function renderDateCard(d, phase) {
     const isGroup = d.my_mode === "group";
     const card = el("article", { className: "card date-card" });
+    const c = d.counts;
     card.append(el("div", { className: "date-head" }, [
-        el("h2", { className: "date-title", text: formatDay(d.day) }),
-        el("span", { className: "my-mode" + (isGroup ? "" : " is-other"), text: "我：" + MODE_LABELS[d.my_mode] })
+        el("h2", { className: "date-title" }, [formatDay(d.day),
+            d.lodging ? el("span", { className: "night-tag", text: "當晚住宿" }) : null]),
+        el("span", { className: "my-mode" + (isGroup ? "" : " is-other"), text: "我：" + modeLabel(d.my_mode, d.lodging) })
     ]));
 
-    const c = d.counts;
+    if (!d.lodging) {
+        // 單日比賽或最後一天：只統計出席，不安排住宿
+        card.append(el("div", { className: "stats cols-3" }, [
+            stat(c.group + c.self + c.day_trip, "會去", true), stat(c.absent, "沒有去"), stat(c.unfilled, "未填寫")
+        ]));
+        card.append(el("p", { className: "notice", text: "隔天沒有比賽，這天不需安排住宿。" }));
+        return card;
+    }
+
     card.append(el("div", { className: "stats" }, [
         stat(c.group, "一起訂", true), stat(c.self, "自己訂"), stat(c.day_trip, "當日返回"), stat(c.unfilled, "未填寫")
     ]));
@@ -220,19 +234,19 @@ function renderDateCard(d, phase) {
         const list = el("ul", { className: "name-list" });
         for (const n of d.group_names) list.append(el("li", { className: n === me.name ? "is-me" : "", text: n }));
         card.append(el("h3", { text: "一起訂的人" }), list);
-        if (phase === "planning") card.append(el("p", { className: "notice", text: "房型確定後開放選房。" }));
+        if (phase === "planning") card.append(el("p", { className: "notice", text: "負責人開放選房後，就可以在這裡選房間。" }));
         return card;
     }
 
     if (d.rooms.length === 0) {
-        card.append(el("p", { className: "notice", text: "這一天還沒有設定房間。" }));
+        card.append(el("p", { className: "notice", text: "這一晚還沒有設定房間。" }));
         return card;
     }
     const grid = el("div", { className: "rooms" });
     for (const room of d.rooms) grid.append(renderRoom(room, d, phase));
     card.append(grid);
     if (phase === "open" && !d.my_room_id) {
-        card.append(el("p", { className: "notice", text: "你這天還沒選房間。" }));
+        card.append(el("p", { className: "notice", text: "你這晚還沒選房間。" }));
     }
     return card;
 }

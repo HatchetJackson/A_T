@@ -71,6 +71,19 @@ function el(tag, props, children) {
 }
 
 const MODE_LABELS = { group: "和大家一起訂", self: "自己訂", day_trip: "當日返回", absent: "沒有去" };
+/* 不需住宿的日期只有兩個選項；「會去」在資料庫存成 day_trip */
+const DAY_ONLY_LABELS = { day_trip: "會去", absent: "沒有去" };
+
+function modeLabel(mode, lodging) {
+    if (!lodging) return mode === "absent" ? "沒有去" : "會去";
+    return MODE_LABELS[mode];
+}
+
+function nextDay(iso) {
+    const [y, m, d] = iso.split("-").map(Number);
+    const t = new Date(y, m - 1, d + 1);
+    return (t.getMonth() + 1) + "/" + t.getDate();
+}
 
 function formatDay(iso) {
     const [y, m, d] = iso.split("-").map(Number);

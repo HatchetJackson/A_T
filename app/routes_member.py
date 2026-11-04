@@ -60,10 +60,13 @@ def member_logout(request: Request):
 @router.get("/attendance")
 def my_attendance(member: Member = Depends(current_member), db: Session = Depends(get_db)):
     mine = {a.date_id: a.mode for a in db.scalars(select(Attendance).where(Attendance.member_id == member.id))}
+    ds = sv.dates(db)
+    lodging = sv.lodging_ids(ds)
     return {
         "submitted": member.submitted,
         "phase": sv.settings(db).phase,
-        "dates": [{"id": d.id, "day": d.day.isoformat(), "mode": mine.get(d.id)} for d in sv.dates(db)],
+        "dates": [{"id": d.id, "day": d.day.isoformat(), "mode": mine.get(d.id),
+                   "lodging": d.id in lodging} for d in ds],
     }
 
 
@@ -72,11 +75,16 @@ def update_attendance(body: AttendanceUpdate, member: Member = Depends(current_m
                       db: Session = Depends(get_db)):
     if sv.settings(db).phase == "locked":
         raise HTTPException(status_code=409, detail="名單已鎖定，如需修改請聯絡負責人")
-    all_ids = {d.id for d in sv.dates(db)}
+    ds = sv.dates(db)
+    all_ids = {d.id for d in ds}
+    lodging = sv.lodging_ids(ds)
     sent = {e.date_id: e.mode for e in body.entries}
     # 必須每一天都填，且不能有不存在的日期
     if set(sent) != all_ids:
         raise HTTPException(status_code=422, detail="請完成每一個比賽日期的選擇")
+    # 不需住宿的日期只能選「會去」或「沒去」
+    if any(mode in ("group", "self") and did not in lodging for did, mode in sent.items()):
+        raise HTTPException(status_code=422, detail="不需住宿的日期只能選「會去」或「沒去」")
     db.execute(delete(Attendance).where(Attendance.member_id == member.id))
     for date_id, mode in sent.items():
         db.add(Attendance(member_id=member.id, date_id=date_id, mode=mode))
@@ -92,10 +100,12 @@ def board(member: Member = Depends(current_member), db: Session = Depends(get_db
     s = sv.settings(db)
     total = db.scalar(select(func.count()).select_from(Member))
     out = []
-    for d in sv.dates(db):
+    ds = sv.dates(db)
+    lodging = sv.lodging_ids(ds)
+    for d in ds:
         my_mode = sv.mode_of(db, member.id, d.id)
         item = {"id": d.id, "day": d.day.isoformat(), "my_mode": my_mode,
-                "counts": sv.date_counts(db, d.id, total)}
+                "lodging": d.id in lodging, "counts": sv.date_counts(db, d.id, total)}
         # 只有當天「一起訂」的人才拿得到名單與分房資料（後端過濾，不是前端隱藏）
         if my_mode == "group":
             item["group_names"] = sv.group_names(db, d.id)

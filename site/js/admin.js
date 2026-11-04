@@ -80,7 +80,7 @@ function renderDates() {
     const list = document.getElementById("dateList");
     list.replaceChildren();
     for (const d of state.dates) {
-        list.append(el("li", null, [formatDay(d.day),
+        list.append(el("li", null, [formatDay(d.day) + (d.lodging ? "・住" : ""),
             el("button", { type: "button", className: "chip-x", title: "刪除", text: "×",
                 onclick: () => {
                     if (confirm("刪除 " + formatDay(d.day) + "？這天的出席與房間資料會一併刪除。"))
@@ -91,9 +91,13 @@ function renderDates() {
 
 document.getElementById("dateForm").addEventListener("submit", (event) => {
     event.preventDefault();
-    const value = document.getElementById("dateInput").value;
-    if (!value) { showToast("請選擇日期"); return; }
-    act(() => Api.post("api/admin/dates", { day: value }), "已新增日期");
+    const start = document.getElementById("dateStart").value;
+    const end = document.getElementById("dateEnd").value || start;
+    if (!start) { showToast("請選擇開始日期"); return; }
+    if (end < start) { showToast("結束日期不可早於開始日期"); return; }
+    act(() => Api.post("api/admin/dates", { start, end }), "已新增日期").then((r) => {
+        if (r) { document.getElementById("dateStart").value = ""; document.getElementById("dateEnd").value = ""; }
+    });
 });
 
 /* ---------- 成員 ---------- */
@@ -183,15 +187,24 @@ function renderDayPanels() {
     for (const d of state.dates) {
         const panel = el("div", { className: "day-panel" });
         const c = d.counts;
-        panel.append(el("h3", { text: formatDay(d.day) }));
+        panel.append(el("h3", null, [formatDay(d.day), " ",
+            el("span", { className: d.lodging ? "night-tag" : "date-sub", text: d.lodging ? "當晚住宿" : "不需住宿" })]));
+        const unfilledList = state.members.filter((m) => !(String(d.id) in m.attendance));
+        if (!d.lodging) {
+            panel.append(el("div", { className: "stats cols-3" }, [
+                stat(c.group + c.self + c.day_trip, "會去", true), stat(c.absent, "沒有去"), stat(c.unfilled, "未填寫")
+            ]));
+            if (unfilledList.length) panel.append(el("p", { className: "small" }, ["未填寫：", unfilledList.map((m) => m.name).join("、")]));
+            wrap.append(panel);
+            continue;
+        }
         panel.append(el("div", { className: "stats" }, [
             stat(c.group, "一起訂", true), stat(c.self, "自己訂"), stat(c.day_trip, "當日返回"), stat(c.unfilled, "未填寫")
         ]));
 
         // 未填寫名單：只有管理員看得到，方便催人
-        const unfilled = state.members.filter((m) => !(String(d.id) in m.attendance));
-        if (unfilled.length) {
-            panel.append(el("p", { className: "small" }, ["未填寫：", unfilled.map((m) => m.name).join("、")]));
+        if (unfilledList.length) {
+            panel.append(el("p", { className: "small" }, ["未填寫：", unfilledList.map((m) => m.name).join("、")]));
         }
         const groupMembers = state.members.filter((m) => m.attendance[String(d.id)] === "group");
         const assigned = new Set(d.rooms.flatMap((r) => r.occupants.map((o) => o.member_id)));

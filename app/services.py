@@ -1,5 +1,7 @@
 """共用的資料查詢與商業規則，讓成員端與管理端用同一套邏輯。"""
-from sqlalchemy import delete, func, select
+from datetime import timedelta
+
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from .db import (AppSettings, Assignment, Attendance, CompetitionDate, Member,
@@ -12,6 +14,25 @@ def settings(db: Session) -> AppSettings:
 
 def dates(db: Session) -> list[CompetitionDate]:
     return list(db.scalars(select(CompetitionDate).order_by(CompetitionDate.day)))
+
+
+def lodging_ids(ds: list[CompetitionDate]) -> set[int]:
+    """需要住宿的晚上：隔天也是比賽日，當晚才需要住宿。單日比賽與最後一天都不需要。"""
+    days = {d.day for d in ds}
+    return {d.id for d in ds if d.day + timedelta(days=1) in days}
+
+
+def normalize_after_date_change(db: Session):
+    """日期變動後，不再需要住宿的那幾天：刪掉房間與分房，「一起訂／自己訂」改為「會去」。"""
+    ds = dates(db)
+    non_lodging = [d.id for d in ds if d.id not in lodging_ids(ds)]
+    if not non_lodging:
+        return
+    db.execute(delete(Assignment).where(Assignment.date_id.in_(non_lodging)))
+    db.execute(delete(Room).where(Room.date_id.in_(non_lodging)))
+    db.execute(update(Attendance).where(Attendance.date_id.in_(non_lodging),
+                                        Attendance.mode.in_(("group", "self")))
+               .values(mode="day_trip"))
 
 
 def mode_of(db: Session, member_id: int, date_id: int) -> str:

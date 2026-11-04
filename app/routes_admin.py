@@ -1,4 +1,6 @@
 """管理端 API：只有 ADMIN_EMAILS 中的 Google 帳號可以呼叫。"""
+from datetime import timedelta
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
@@ -7,7 +9,7 @@ from sqlalchemy.orm import Session
 from . import services as sv
 from .db import (Assignment, Attendance, CompetitionDate, Member, Room,
                  RoomType, get_db)
-from .schemas import (DateCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
+from .schemas import (DateRangeCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
                       RoomTypeCreate, SettingsUpdate)
 from .security import current_admin, generate_code, hash_code
 
@@ -22,10 +24,11 @@ def overview(db: Session = Depends(get_db)):
     for a in db.scalars(select(Attendance)):
         att.setdefault(a.member_id, {})[a.date_id] = a.mode
     ds = sv.dates(db)
+    lodging = sv.lodging_ids(ds)
     return {
         "settings": {"phase": s.phase, "hotel_name": s.hotel_name,
                      "hotel_address": s.hotel_address, "hotel_phone": s.hotel_phone},
-        "dates": [{"id": d.id, "day": d.day.isoformat(),
+        "dates": [{"id": d.id, "day": d.day.isoformat(), "lodging": d.id in lodging,
                    "counts": sv.date_counts(db, d.id, len(members)),
                    "rooms": sv.rooms_with_occupants(db, d.id)} for d in ds],
         "members": [{"id": m.id, "name": m.name, "submitted": m.submitted,
@@ -38,8 +41,6 @@ def overview(db: Session = Depends(get_db)):
 @router.put("/settings")
 def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)):
     s = sv.settings(db)
-    if body.phase == "open" and not body.hotel_name:
-        raise HTTPException(status_code=422, detail="開放選房前請先填寫旅館名稱")
     s.phase, s.hotel_name, s.hotel_address, s.hotel_phone = (
         body.phase, body.hotel_name, body.hotel_address, body.hotel_phone)
     db.commit()
@@ -48,16 +49,22 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)):
 
 # ---- 比賽日期 ----
 @router.post("/dates")
-def add_date(body: DateCreate, db: Session = Depends(get_db)):
-    db.add(CompetitionDate(day=body.day))
+def add_dates(body: DateRangeCreate, db: Session = Depends(get_db)):
+    """一次新增一段連續日期（開始與結束相同就是單日），已存在的日期會略過。"""
+    existing = set(db.scalars(select(CompetitionDate.day)))
+    added = 0
+    day = body.start
+    while day <= body.end:
+        if day not in existing:
+            db.add(CompetitionDate(day=day))
+            added += 1
+        day += timedelta(days=1)
+    if added == 0:
+        raise HTTPException(status_code=409, detail="這些日期都已存在")
     # 新增日期後，所有人都必須重新填寫（不能 skip）
     db.execute(update(Member).values(submitted=False))
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(status_code=409, detail="這個日期已存在")
-    return {"ok": True}
+    db.commit()
+    return {"added": added}
 
 
 @router.delete("/dates/{date_id}")
@@ -68,6 +75,8 @@ def delete_date(date_id: int, db: Session = Depends(get_db)):
     db.execute(delete(Room).where(Room.date_id == date_id))
     db.execute(delete(Attendance).where(Attendance.date_id == date_id))
     db.execute(delete(CompetitionDate).where(CompetitionDate.id == date_id))
+    db.flush()
+    sv.normalize_after_date_change(db)
     db.commit()
     return {"ok": True}
 
@@ -154,6 +163,8 @@ def add_rooms(body: RoomsCreate, db: Session = Depends(get_db)):
     t = db.get(RoomType, body.room_type_id)
     if db.get(CompetitionDate, body.date_id) is None or t is None:
         raise HTTPException(status_code=404, detail="找不到日期或房型")
+    if body.date_id not in sv.lodging_ids(sv.dates(db)):
+        raise HTTPException(status_code=422, detail="這天隔天沒有比賽，不需要安排住宿")
     n = db.scalar(select(func.count()).select_from(Room).where(
         Room.date_id == body.date_id, Room.room_type_id == t.id))
     for i in range(body.count):

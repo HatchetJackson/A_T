@@ -46,11 +46,12 @@
 
       <section class="card">
         <h2>比賽日期</h2>
-        <form id="dateForm" class="inline-form" novalidate>
-          <input type="date" id="dateInput" required aria-label="新增比賽日期">
-          <button type="submit" class="btn btn-primary">新增</button>
+        <form id="dateForm" class="range-form" novalidate>
+          <label class="field"><span>開始日期</span><input type="date" id="dateStart" required></label>
+          <label class="field"><span>結束日期（單日可留空）</span><input type="date" id="dateEnd"></label>
+          <button type="submit" class="btn btn-primary">新增日期</button>
         </form>
-        <p class="muted small">新增日期後，所有人下次登入都必須重新填寫出席。</p>
+        <p class="muted small">連續的比賽日會自動判斷住宿：隔天也有比賽的那一晚才需要住宿，單日比賽與最後一天不需要。新增日期後，所有人都必須重新填寫出席。</p>
         <ul class="chip-list" id="dateList"></ul>
       </section>
 
