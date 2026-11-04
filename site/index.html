@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>比賽住宿登記</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/api.js" defer></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand">比賽住宿登記</h1>
+      <div class="me" id="meBox" hidden>
+        <span class="me-name" id="meName"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="editAttendBtn">修改出席</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">登出</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="main" hidden>
+    <section class="hotel card" id="hotel" aria-labelledby="hotelTitle">
+      <h2 class="section-label" id="hotelTitle">住宿旅館</h2>
+      <div id="hotelBody"></div>
+    </section>
+
+    <section class="phase-banner" id="phaseBanner" aria-live="polite"></section>
+
+    <section aria-label="比賽日期">
+      <div class="dates" id="dates"></div>
+    </section>
+  </main>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+
+  <!-- 登入視窗：選名字 + 個人碼 -->
+  <dialog class="modal" id="loginDialog" aria-labelledby="loginTitle">
+    <form id="loginForm" class="modal-body" novalidate>
+      <h2 id="loginTitle">你是誰？</h2>
+      <p class="muted">請選擇你的名字，並輸入負責人給你的個人碼。</p>
+      <label class="field">
+        <span>名字</span>
+        <select id="memberSelect" required>
+          <option value="">請選擇</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>個人碼</span>
+        <input id="codeInput" type="text" inputmode="text" autocomplete="off"
+               autocapitalize="characters" maxlength="12" placeholder="例如 7KQ4MZ" required>
+      </label>
+      <p class="form-error" id="loginError" role="alert"></p>
+      <div class="modal-actions">
+        <button type="submit" class="btn btn-primary" id="loginSubmit">登入</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 出席日期視窗 -->
+  <dialog class="modal" id="attendDialog" aria-labelledby="attendTitle">
+    <form id="attendForm" class="modal-body" novalidate>
+      <h2 id="attendTitle">你哪幾天會去比賽？</h2>
+      <p class="muted" id="attendHint">每一天都要選一個選項。</p>
+      <div class="attend-list" id="attendList"></div>
+      <p class="form-error" id="attendError" role="alert"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="skipBtn" hidden>沿用上次（Skip）</button>
+        <button type="submit" class="btn btn-primary" id="attendSubmit">儲存</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

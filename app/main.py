@@ -1,0 +1,70 @@
+"""應用程式進入點。"""
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
+
+from . import routes_admin, routes_auth, routes_member
+from .config import IS_PROD, SECRET_KEY
+from .db import init_db
+
+SITE_DIR = Path(__file__).resolve().parent.parent / "site"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    yield
+
+
+# 正式環境關閉自動 API 文件，減少對外暴露的資訊
+app = FastAPI(lifespan=lifespan, docs_url=None if IS_PROD else "/docs",
+              redoc_url=None, openapi_url=None if IS_PROD else "/openapi.json")
+
+# Session cookie：HttpOnly（JS 讀不到）、SameSite=Lax、正式環境僅限 HTTPS
+app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, session_cookie="lodging_session",
+                   max_age=60 * 60 * 24 * 14, same_site="lax", https_only=IS_PROD)
+
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+       "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "
+       "frame-ancestors 'none'")
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers["Content-Security-Policy"] = CSP
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "same-origin"
+    resp.headers["X-Frame-Options"] = "DENY"
+    if request.url.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-store"
+    if IS_PROD:
+        resp.headers["Strict-Transport-Security"] = "max-age=31536000"
+    return resp
+
+
+@app.get("/healthz")
+def healthz():
+    return {"ok": True}
+
+
+app.include_router(routes_auth.router)
+app.include_router(routes_member.router)
+app.include_router(routes_admin.router)
+
+
+class SiteStaticFiles(StaticFiles):
+    """只提供白名單內的前端檔案類型（沿用講義 W04 的做法）。"""
+    allowed_extensions = {".html", ".css", ".js", ".svg", ".ico"}
+
+    def lookup_path(self, path):
+        full, stat = super().lookup_path(path)
+        if stat is not None and full and Path(full).is_file() and Path(full).suffix not in self.allowed_extensions:
+            return "", None
+        return full, stat
+
+
+app.mount("/", SiteStaticFiles(directory=SITE_DIR, html=True), name="site")

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>住宿管理</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/api.js" defer></script>
+  <script src="js/admin.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand">住宿管理</h1>
+      <div class="me">
+        <a class="btn btn-ghost btn-sm" href="./">成員頁面</a>
+        <button type="button" class="btn btn-ghost btn-sm" id="adminLogoutBtn" hidden>登出</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card" id="loginPanel" hidden>
+      <h2>管理員登入</h2>
+      <p class="muted">僅限設定為管理員的 Google 帳號。</p>
+      <p class="form-error" id="loginMsg" role="alert"></p>
+      <a class="btn btn-primary" href="auth/google/login">使用 Google 登入</a>
+    </section>
+
+    <div id="adminPanel" hidden>
+      <section class="card">
+        <h2>階段與旅館</h2>
+        <form id="settingsForm" class="stack" novalidate>
+          <fieldset class="phase-picker">
+            <legend>目前階段</legend>
+            <label><input type="radio" name="phase" value="planning"> 規劃中（只統計人數）</label>
+            <label><input type="radio" name="phase" value="open"> 開放選房</label>
+            <label><input type="radio" name="phase" value="locked"> 鎖定名單</label>
+          </fieldset>
+          <label class="field"><span>旅館名稱</span><input id="hotelName" maxlength="100"></label>
+          <label class="field"><span>地址</span><input id="hotelAddress" maxlength="200"></label>
+          <label class="field"><span>聯絡電話</span><input id="hotelPhone" maxlength="30" inputmode="tel"></label>
+          <button type="submit" class="btn btn-primary">儲存設定</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>比賽日期</h2>
+        <form id="dateForm" class="inline-form" novalidate>
+          <input type="date" id="dateInput" required aria-label="新增比賽日期">
+          <button type="submit" class="btn btn-primary">新增</button>
+        </form>
+        <p class="muted small">新增日期後，所有人下次登入都必須重新填寫出席。</p>
+        <ul class="chip-list" id="dateList"></ul>
+      </section>
+
+      <section class="card">
+        <h2>成員名單</h2>
+        <form id="memberForm" class="stack" novalidate>
+          <label class="field">
+            <span>新增成員（一行一個名字，可一次貼上整份名單）</span>
+            <textarea id="memberNames" rows="4" maxlength="3000"></textarea>
+          </label>
+          <button type="submit" class="btn btn-primary">新增並產生個人碼</button>
+        </form>
+        <div class="table-wrap">
+          <table class="data-table" id="memberTable">
+            <thead><tr><th>名字</th><th>已填寫</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>房型</h2>
+        <form id="typeForm" class="inline-form" novalidate>
+          <input id="typeName" maxlength="30" placeholder="名稱，例如 雙人房" aria-label="房型名稱" required>
+          <input id="typeCap" type="number" min="1" max="12" placeholder="人數" aria-label="可住人數" required>
+          <button type="submit" class="btn btn-primary">新增</button>
+        </form>
+        <ul class="chip-list" id="typeList"></ul>
+      </section>
+
+      <section class="card">
+        <h2>每日房間與出席</h2>
+        <div id="dayPanels"></div>
+      </section>
+    </div>
+  </main>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+
+  <!-- 個人碼只顯示這一次 -->
+  <dialog class="modal" id="codeDialog" aria-labelledby="codeTitle">
+    <div class="modal-body">
+      <h2 id="codeTitle">個人碼（只會顯示這一次）</h2>
+      <p class="muted">請私訊給每位成員。關閉後無法再查看，忘記只能重設。</p>
+      <div class="table-wrap">
+        <table class="data-table"><thead><tr><th>名字</th><th>個人碼</th></tr></thead>
+          <tbody id="codeRows"></tbody></table>
+      </div>
+      <p class="muted small" id="codeSkipped"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="copyCodesBtn">複製全部</button>
+        <button type="button" class="btn btn-primary" id="closeCodeBtn">我已記下</button>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

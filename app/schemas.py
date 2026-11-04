@@ -1,0 +1,85 @@
+"""Pydantic 輸入驗證：前端驗證只是使用者體驗，後端這裡才是真正的防線（W08）。"""
+from datetime import date
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+Mode = Literal["group", "self", "day_trip", "absent"]
+Phase = Literal["planning", "open", "locked"]
+
+
+def _clean(v: str) -> str:
+    v = v.strip()
+    if any(ord(c) < 32 for c in v):
+        raise ValueError("不可包含控制字元")
+    return v
+
+
+class MemberLogin(BaseModel):
+    member_id: int
+    code: str = Field(min_length=4, max_length=12)
+
+
+class AttendanceEntry(BaseModel):
+    date_id: int
+    mode: Mode
+
+
+class AttendanceUpdate(BaseModel):
+    entries: list[AttendanceEntry] = Field(max_length=60)
+
+
+class SettingsUpdate(BaseModel):
+    phase: Phase
+    hotel_name: str = Field(default="", max_length=100)
+    hotel_address: str = Field(default="", max_length=200)
+    hotel_phone: str = Field(default="", max_length=30)
+
+    _c = field_validator("hotel_name", "hotel_address", "hotel_phone")(_clean)
+
+    @field_validator("hotel_phone")
+    @classmethod
+    def phone_chars(cls, v: str) -> str:
+        if v and not all(c.isdigit() or c in "+-() #" for c in v):
+            raise ValueError("電話只能包含數字與 + - ( ) # 空白")
+        return v
+
+
+class DateCreate(BaseModel):
+    day: date
+
+
+class MemberCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=30)
+    _c = field_validator("name")(_clean)
+
+    @field_validator("name")
+    @classmethod
+    def not_blank(cls, v: str) -> str:
+        if not v:
+            raise ValueError("名字不可空白")
+        return v
+
+
+class MemberBulkCreate(BaseModel):
+    names: list[str] = Field(min_length=1, max_length=100)
+
+
+class RoomTypeCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=30)
+    capacity: int = Field(ge=1, le=12)
+    _c = field_validator("name")(_clean)
+
+
+class RoomsCreate(BaseModel):
+    date_id: int
+    room_type_id: int
+    count: int = Field(ge=1, le=30)
+
+
+class JoinRoom(BaseModel):
+    pass
+
+
+class LeaveRoom(BaseModel):
+    date_id: int

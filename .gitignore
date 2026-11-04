@@ -1,0 +1,21 @@
+# 環境變數與密鑰 —— 絕不能進 git
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# 本機資料庫
+*.db
+*.sqlite3
+
+# 編輯器與系統
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,177 @@
+"""管理端 API：只有 ADMIN_EMAILS 中的 Google 帳號可以呼叫。"""
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from . import services as sv
+from .db import (Assignment, Attendance, CompetitionDate, Member, Room,
+                 RoomType, get_db)
+from .schemas import (DateCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
+                      RoomTypeCreate, SettingsUpdate)
+from .security import current_admin, generate_code, hash_code
+
+router = APIRouter(prefix="/api/admin", dependencies=[Depends(current_admin)])
+
+
+@router.get("/overview")
+def overview(db: Session = Depends(get_db)):
+    s = sv.settings(db)
+    members = list(db.scalars(select(Member).order_by(Member.name)))
+    att = {}
+    for a in db.scalars(select(Attendance)):
+        att.setdefault(a.member_id, {})[a.date_id] = a.mode
+    ds = sv.dates(db)
+    return {
+        "settings": {"phase": s.phase, "hotel_name": s.hotel_name,
+                     "hotel_address": s.hotel_address, "hotel_phone": s.hotel_phone},
+        "dates": [{"id": d.id, "day": d.day.isoformat(),
+                   "counts": sv.date_counts(db, d.id, len(members)),
+                   "rooms": sv.rooms_with_occupants(db, d.id)} for d in ds],
+        "members": [{"id": m.id, "name": m.name, "submitted": m.submitted,
+                     "attendance": att.get(m.id, {})} for m in members],
+        "room_types": [{"id": t.id, "name": t.name, "capacity": t.capacity}
+                       for t in db.scalars(select(RoomType).order_by(RoomType.capacity))],
+    }
+
+
+@router.put("/settings")
+def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)):
+    s = sv.settings(db)
+    if body.phase == "open" and not body.hotel_name:
+        raise HTTPException(status_code=422, detail="開放選房前請先填寫旅館名稱")
+    s.phase, s.hotel_name, s.hotel_address, s.hotel_phone = (
+        body.phase, body.hotel_name, body.hotel_address, body.hotel_phone)
+    db.commit()
+    return {"ok": True}
+
+
+# ---- 比賽日期 ----
+@router.post("/dates")
+def add_date(body: DateCreate, db: Session = Depends(get_db)):
+    db.add(CompetitionDate(day=body.day))
+    # 新增日期後，所有人都必須重新填寫（不能 skip）
+    db.execute(update(Member).values(submitted=False))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="這個日期已存在")
+    return {"ok": True}
+
+
+@router.delete("/dates/{date_id}")
+def delete_date(date_id: int, db: Session = Depends(get_db)):
+    if db.get(CompetitionDate, date_id) is None:
+        raise HTTPException(status_code=404, detail="找不到日期")
+    db.execute(delete(Assignment).where(Assignment.date_id == date_id))
+    db.execute(delete(Room).where(Room.date_id == date_id))
+    db.execute(delete(Attendance).where(Attendance.date_id == date_id))
+    db.execute(delete(CompetitionDate).where(CompetitionDate.id == date_id))
+    db.commit()
+    return {"ok": True}
+
+
+# ---- 成員 ----
+def _new_member(db: Session, name: str) -> dict:
+    code = generate_code()
+    h, salt = hash_code(code)
+    m = Member(name=name, code_hash=h, code_salt=salt)
+    db.add(m)
+    db.flush()
+    return {"id": m.id, "name": name, "code": code}
+
+
+@router.post("/members")
+def add_member(body: MemberCreate, db: Session = Depends(get_db)):
+    try:
+        created = _new_member(db, body.name)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="這個名字已存在")
+    return {"created": [created]}  # 個人碼明碼只在這次回傳，資料庫只存雜湊
+
+
+@router.post("/members/bulk")
+def add_members_bulk(body: MemberBulkCreate, db: Session = Depends(get_db)):
+    names = []
+    for raw in body.names:
+        n = MemberCreate(name=raw).name  # 每個名字都走同一套驗證
+        if n not in names:
+            names.append(n)
+    existing = set(db.scalars(select(Member.name).where(Member.name.in_(names))))
+    created = [_new_member(db, n) for n in names if n not in existing]
+    db.commit()
+    return {"created": created, "skipped": sorted(existing)}
+
+
+@router.post("/members/{member_id}/reset-code")
+def reset_code(member_id: int, db: Session = Depends(get_db)):
+    m = db.get(Member, member_id)
+    if m is None:
+        raise HTTPException(status_code=404, detail="找不到成員")
+    code = generate_code()
+    m.code_hash, m.code_salt = hash_code(code)
+    m.token_version += 1  # 舊碼登入的 session 立即失效
+    db.commit()
+    return {"created": [{"id": m.id, "name": m.name, "code": code}]}
+
+
+@router.delete("/members/{member_id}")
+def delete_member(member_id: int, db: Session = Depends(get_db)):
+    db.execute(delete(Assignment).where(Assignment.member_id == member_id))
+    db.execute(delete(Attendance).where(Attendance.member_id == member_id))
+    db.execute(delete(Member).where(Member.id == member_id))
+    db.commit()
+    return {"ok": True}
+
+
+# ---- 房型與房間 ----
+@router.post("/room-types")
+def add_room_type(body: RoomTypeCreate, db: Session = Depends(get_db)):
+    db.add(RoomType(name=body.name, capacity=body.capacity))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="這個房型已存在")
+    return {"ok": True}
+
+
+@router.delete("/room-types/{type_id}")
+def delete_room_type(type_id: int, db: Session = Depends(get_db)):
+    used = db.scalar(select(func.count()).select_from(Room).where(Room.room_type_id == type_id))
+    if used:
+        raise HTTPException(status_code=409, detail="還有房間使用這個房型，請先刪除那些房間")
+    db.execute(delete(RoomType).where(RoomType.id == type_id))
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/rooms")
+def add_rooms(body: RoomsCreate, db: Session = Depends(get_db)):
+    t = db.get(RoomType, body.room_type_id)
+    if db.get(CompetitionDate, body.date_id) is None or t is None:
+        raise HTTPException(status_code=404, detail="找不到日期或房型")
+    n = db.scalar(select(func.count()).select_from(Room).where(
+        Room.date_id == body.date_id, Room.room_type_id == t.id))
+    for i in range(body.count):
+        db.add(Room(date_id=body.date_id, room_type_id=t.id, label=f"{t.name} {n + i + 1}"))
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/rooms/{room_id}")
+def delete_room(room_id: int, db: Session = Depends(get_db)):
+    db.execute(delete(Assignment).where(Assignment.room_id == room_id))
+    db.execute(delete(Room).where(Room.id == room_id))
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/assignments/{assignment_id}")
+def remove_assignment(assignment_id: int, db: Session = Depends(get_db)):
+    db.execute(delete(Assignment).where(Assignment.id == assignment_id))
+    db.commit()
+    return {"ok": True}
