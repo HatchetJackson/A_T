@@ -297,7 +297,7 @@ button.stat.is-active { border-color: var(--brand); background: var(--surface); 
 }
 
 /* ---- 頁面切換（住宿／交通）---- */
-.page-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--surface); border: 1px solid var(--line);
+.page-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--surface); border: 1px solid var(--line);
   border-radius: 14px; padding: 5px; }
 .page-tabs a { text-align: center; padding: .6rem .5rem; border-radius: 10px; text-decoration: none; color: var(--muted); font-weight: 700; }
 .page-tabs a[aria-current="page"] { background: var(--brand); color: var(--brand-ink); }
@@ -352,3 +352,37 @@ button.stat.is-active { border-color: var(--brand); background: var(--surface); 
 .pager-select { font-weight: 700; text-align: center; background: var(--surface); }
 .pager-count { font-size: .75rem; color: var(--muted); }
 @media (max-width: 420px) { .pager-btn-text { display: none; } }
+
+/* ---- 一起訂名單：已選房／未選房 ---- */
+.name-list li.is-roomed { background: #e3f3e6; border-color: #3f9a55; color: #1f5f30; font-weight: 600; }
+.name-list li.is-unroomed { background: #ffe6dc; border: 2px solid #e2552b; color: #a8320f; font-weight: 700; }
+.unroomed-tag { margin-left: .3rem; font-size: .7rem; padding: .05rem .4rem; border-radius: 999px; background: #e2552b; color: #fff; }
+.room-legend { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .5rem; font-size: .8rem; color: var(--muted); margin: 0 0 6px; }
+.legend-dot { width: .8em; height: .8em; border-radius: 50%; display: inline-block; }
+.legend-dot.is-roomed { background: #3f9a55; }
+.legend-dot.is-unroomed { background: #e2552b; margin-left: .4rem; }
+
+/* ---- 球員出席名單 ---- */
+.roster { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; background: var(--surface); }
+.roster summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
+.roster[open] { display: grid; gap: 8px; }
+.roster-k { font-weight: 700; font-size: .85rem; margin: 0 0 4px; }
+.roster-row.is-going .name-list li { background: #e3f3e6; border-color: #9ccfa8; }
+.roster-row.is-not .name-list li { background: #f4efe9; color: var(--muted); }
+.roster-row.is-pending .name-list li { background: var(--warn-soft); }
+
+/* ---- 注意事項 ---- */
+.notice-tools { display: flex; justify-content: flex-end; }
+.notice-view { display: grid; gap: 16px; }
+.notice-card.is-staff { border-left: 5px solid var(--accent); }
+.notice-head { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .4rem; }
+.notice-head h2 { margin: 0; }
+.notice-list { margin: 0; padding-left: 1.4rem; display: grid; gap: 6px; }
+.notice-list li { padding-left: .2rem; }
+.notice-list li.is-important { color: var(--danger); font-weight: 700; }
+.notice-check { display: flex; gap: .5rem; align-items: flex-start; cursor: pointer; }
+.notice-check input { width: auto; min-height: 0; margin-top: .3rem; accent-color: var(--brand); }
+.notice-check input:checked + span { text-decoration: line-through; color: var(--muted); }
+.editor-section { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
+.editor-section .ed-title { flex: 3 1 200px; }
+.editor-section .ed-audience { flex: 1 1 140px; width: auto; }

@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import routes_admin, routes_auth, routes_member, routes_payments, routes_transport
+from . import routes_admin, routes_auth, routes_member, routes_notices, routes_payments, routes_transport
 from .config import IS_PROD, SECRET_KEY
 from .db import init_db
 
@@ -60,6 +60,7 @@ app.include_router(routes_admin.router)
 app.include_router(routes_payments.router)
 app.include_router(routes_transport.router)
 app.include_router(routes_transport.manage)
+app.include_router(routes_notices.router)
 
 
 class SiteStaticFiles(StaticFiles):

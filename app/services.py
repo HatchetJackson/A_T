@@ -150,3 +150,31 @@ def payment_rows(db: Session) -> list[dict]:
                      "paid": m.paid, "paid_amount": m.paid_amount,
                      "changed": m.paid and m.paid_amount != c["total"]})
     return rows
+
+
+def assigned_names(db: Session, date_id: int) -> list[str]:
+    """當晚已經選好房間的人。"""
+    return list(db.scalars(select(Member.name).join(Assignment, Assignment.member_id == Member.id)
+                           .where(Assignment.date_id == date_id)))
+
+
+def player_roster(db: Session, date_id: int) -> dict:
+    """球員（不含教練、領隊）當天去不去比賽的名單。"""
+    rows = {a.member_id: a for a in db.scalars(select(Attendance).where(Attendance.date_id == date_id))}
+    out = {"going": [], "absent": [], "stay_only": [], "unfilled": []}
+    for m in db.scalars(select(Member).where(Member.role == "player").order_by(Member.name)):
+        a = rows.get(m.id)
+        if a is None:
+            out["unfilled"].append(m.name)
+        elif a.mode == "absent":
+            out["absent"].append(m.name)
+        elif not a.plays:
+            out["stay_only"].append(m.name)
+        else:
+            out["going"].append(m.name)
+    return out
+
+
+def can_see_roster(member: Member) -> bool:
+    """球員出席名單只給檢視者、教練、領隊（管理員另在管理頁看）。"""
+    return member.is_viewer or member.role in ("coach", "leader")

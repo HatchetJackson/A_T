@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>注意事項 Notes</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/api.js" defer></script>
+  <script src="js/notices.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand">注意事項 <span class="brand-en">Notes</span></h1>
+      <div class="me" id="meBox" hidden>
+        <span class="me-name" id="meName"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">登出 Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="main" hidden>
+    <nav class="page-tabs" aria-label="頁面 Pages">
+      <a href="./">住宿 <span class="en-inline">Lodging</span></a>
+      <a href="transport.html">交通 <span class="en-inline">Transport</span></a>
+      <a href="notices.html" aria-current="page">注意事項 <span class="en-inline">Notes</span></a>
+    </nav>
+
+    <div class="notice-tools" id="editTools" hidden>
+      <button type="button" class="btn btn-ghost btn-sm" id="editBtn">編輯 Edit</button>
+    </div>
+
+    <div id="noticeView" class="notice-view"></div>
+
+    <section class="card" id="noticeEditor" hidden aria-labelledby="editorTitle">
+      <h2 id="editorTitle">編輯注意事項</h2>
+      <p class="muted small">每個區塊一個標題，內容「一行一個項目」。對象選「領隊與檢視者」時，會加上標籤提醒，所有人仍然看得到。</p>
+      <div id="editorSections" class="stack"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="addSectionBtn">＋ 新增區塊</button>
+        <button type="button" class="btn btn-ghost" id="cancelEditBtn">取消</button>
+        <button type="button" class="btn btn-primary" id="saveNoticesBtn">儲存</button>
+      </div>
+    </section>
+  </main>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+</body>
+</html>

@@ -272,7 +272,7 @@ const STAT_DEFS_LODGING = [
 ];
 const STAT_DEFS_DAY = [["going", "會去", "Attending"], ["absent", "沒有去", "Not attending"], ["unfilled", "未填寫", "Pending"]];
 
-function renderStats(d) {
+function renderStats(d, phase) {
     const lists = d.lodging ? d.lists : {
         going: [...d.lists.group, ...d.lists.self, ...d.lists.day_trip], absent: d.lists.absent, unfilled: d.lists.unfilled
     };
@@ -297,11 +297,23 @@ function renderStats(d) {
             panel.append(el("p", { className: "muted small", text: "沒有人 None" }));
             return;
         }
+        // 一起訂名單：開放選房後，用顏色區分已選房／未選房
+        const markRooms = key === "group" && d.lodging && phase !== "planning";
+        const roomed = new Set(d.assigned || []);
+        if (markRooms) {
+            const waiting = names.filter((n) => !roomed.has(n)).length;
+            panel.append(el("p", { className: "room-legend" }, [
+                el("span", { className: "legend-dot is-roomed" }), "已選房 Room chosen " + (names.length - waiting),
+                el("span", { className: "legend-dot is-unroomed" }), "未選房 No room yet " + waiting]));
+        }
         const ul = el("ul", { className: "name-list" });
         for (const n of names) {
-            ul.append(el("li", { className: n === me.name ? "is-me" : "" },
+            let cls = n === me.name ? "is-me" : "";
+            if (markRooms) cls += roomed.has(n) ? " is-roomed" : " is-unroomed";
+            ul.append(el("li", { className: cls },
                 [n, staffNames.has(n) ? el("span", { className: "staff-tag", text: "教練/領隊 Staff" }) : null,
-                 d.lists.not_playing.includes(n) ? el("span", { className: "staff-tag rest-tag", text: "只住宿 Stay only" }) : null]));
+                 d.lists.not_playing.includes(n) ? el("span", { className: "staff-tag rest-tag", text: "只住宿 Stay only" }) : null,
+                 markRooms && !roomed.has(n) ? el("span", { className: "unroomed-tag", text: "未選房" }) : null]));
         }
         panel.append(ul);
     }
@@ -331,6 +343,26 @@ function renderStats(d) {
     return wrap;
 }
 
+/* 球員出席名單：只有教練、領隊、檢視者拿得到這份資料（後端過濾） */
+function renderRoster(r) {
+    const notGoing = r.absent.length + r.stay_only.length + r.unfilled.length;
+    const box = el("details", { className: "roster" }, [
+        el("summary", null, ["球員出席名單 Player roster：去 ", el("strong", { text: String(r.going.length) }),
+            " · 不去 ", el("strong", { text: String(notGoing) })])
+    ]);
+    const row = (zh, en, names, cls) => el("div", { className: "roster-row " + cls }, [
+        el("p", { className: "roster-k", text: zh + " " + en + "（" + names.length + "）" }),
+        names.length ? el("ul", { className: "name-list" }, names.map((n) => el("li", { text: n })))
+            : el("p", { className: "muted small", text: "—" })
+    ]);
+    box.append(row("會去比賽", "Playing", r.going, "is-going"),
+        row("沒有去", "Not attending", r.absent, "is-not"),
+        row("只住宿、不比賽", "Stay only", r.stay_only, "is-not"),
+        row("未填寫", "Pending", r.unfilled, "is-pending"),
+        el("p", { className: "muted small", text: "只列球員，不含教練與領隊。只有教練、領隊、檢視者看得到。" }));
+    return box;
+}
+
 function renderDateCard(d, phase) {
     const isGroup = d.my_mode === "group";
     const card = el("article", { className: "card date-card" });
@@ -341,7 +373,8 @@ function renderDateCard(d, phase) {
             ["我 Me：" + modeLabel(d.my_mode, d.lodging) + (d.lists.not_playing.includes(me.name) ? "（只住宿）" : ""),
              el("span", { className: "en", text: modeLabelEn(d.my_mode, d.lodging) + (d.lists.not_playing.includes(me.name) ? " (stay only)" : "") })])
     ]));
-    card.append(renderStats(d));
+    card.append(renderStats(d, phase));
+    if (d.roster) card.append(renderRoster(d.roster));
     card.append(el("p", { className: "muted small hint" }, [bi("點數字可以看名單。", "Tap a number to see who.")]));
 
     if (!d.lodging) {

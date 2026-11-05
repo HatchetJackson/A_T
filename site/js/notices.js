@@ -1,0 +1,140 @@
+/* 注意事項頁面：所有登入者可看；檢視者與管理員可編輯（權限由後端 /api/notices 檢查）。
+ * 內容一律用 textContent 顯示，編輯者輸入的任何 HTML 都只會被當成文字。
+ */
+"use strict";
+
+let notices = null;
+
+async function init() {
+    let session;
+    try {
+        session = await Api.loadSession();
+    } catch (error) {
+        showToast(error.message);
+        return;
+    }
+    if (!session.member && !session.is_admin) {
+        location.replace("./");  // 尚未登入 → 回住宿頁登入
+        return;
+    }
+    if (session.member) {
+        document.getElementById("meName").textContent = session.member.name;
+        document.getElementById("meBox").hidden = false;
+    }
+    document.getElementById("main").hidden = false;
+    await load();
+}
+
+async function load() {
+    try {
+        notices = await Api.get("api/notices");
+    } catch (error) {
+        if (error.status === 401) { location.replace("./"); return; }
+        showToast(error.message);
+        return;
+    }
+    document.getElementById("editTools").hidden = !notices.can_edit;
+    renderView();
+}
+
+function renderView() {
+    const view = document.getElementById("noticeView");
+    view.replaceChildren();
+    if (!notices.sections.length) {
+        view.append(el("p", { className: "card muted" }, [bi("目前沒有注意事項。", "No notes yet.")]));
+        return;
+    }
+    for (const s of notices.sections) {
+        const list = el("ol", { className: "notice-list" });
+        for (const item of s.items) {
+            // 含「務必」「!!」「！！」的項目特別標示
+            const important = /務必|!!|！！/.test(item);
+            list.append(el("li", { className: important ? "is-important" : "" }, [
+                el("label", { className: "notice-check" }, [el("input", { type: "checkbox", "aria-label": "已準備 Packed" }), el("span", { text: item })])
+            ]));
+        }
+        view.append(el("section", { className: "card notice-card" + (s.audience === "staff" ? " is-staff" : "") }, [
+            el("div", { className: "notice-head" }, [
+                el("h2", { text: s.title }),
+                s.audience === "staff" ? el("span", { className: "staff-tag", text: "領隊與檢視者 Leaders" }) : null
+            ]),
+            s.items.length ? list : el("p", { className: "muted small", text: "—" })
+        ]));
+    }
+    view.append(el("p", { className: "muted small" }, [bi("勾選框只是幫你自己確認有沒有帶齊，不會儲存。", "Checkboxes are just for you and are not saved.")]));
+}
+
+/* ---------- 編輯 ---------- */
+function openEditor() {
+    const box = document.getElementById("editorSections");
+    box.replaceChildren();
+    for (const s of notices.sections) box.append(sectionEditor(s));
+    if (!notices.sections.length) box.append(sectionEditor({ title: "", audience: "all", items: [] }));
+    document.getElementById("noticeEditor").hidden = false;
+    document.getElementById("noticeView").hidden = true;
+    document.getElementById("editTools").hidden = true;
+}
+
+function closeEditor() {
+    document.getElementById("noticeEditor").hidden = true;
+    document.getElementById("noticeView").hidden = false;
+    document.getElementById("editTools").hidden = !notices.can_edit;
+}
+
+function sectionEditor(s) {
+    const title = el("input", { className: "ed-title", maxLength: 80, value: s.title, "aria-label": "區塊標題" });
+    const audience = el("select", { className: "ed-audience", "aria-label": "對象" }, [
+        el("option", { value: "all", text: "所有人", selected: s.audience !== "staff" }),
+        el("option", { value: "staff", text: "領隊與檢視者", selected: s.audience === "staff" })
+    ]);
+    const body = el("textarea", { className: "ed-body", rows: Math.max(4, s.items.length + 1), maxLength: 3000, "aria-label": "內容（一行一個項目）" });
+    body.value = s.items.join("\n");
+    const box = el("div", { className: "editor-section" });
+    const move = (dir) => {
+        const sib = dir < 0 ? box.previousElementSibling : box.nextElementSibling;
+        if (!sib) return;
+        if (dir < 0) box.parentNode.insertBefore(box, sib); else box.parentNode.insertBefore(sib, box);
+    };
+    box.append(
+        el("div", { className: "inline-form" }, [title, audience]),
+        body,
+        el("div", { className: "modal-actions" }, [
+            el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "↑ 上移", onclick: () => move(-1) }),
+            el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "↓ 下移", onclick: () => move(1) }),
+            el("button", { type: "button", className: "btn btn-danger btn-sm", text: "刪除區塊",
+                onclick: () => { if (confirm("刪除這個區塊？")) box.remove(); } })
+        ]));
+    return box;
+}
+
+async function save() {
+    const sections = [];
+    for (const box of document.querySelectorAll("#editorSections .editor-section")) {
+        const title = box.querySelector(".ed-title").value.trim();
+        const bodyText = box.querySelector(".ed-body").value;
+        if (!title) { showToast("每個區塊都要有標題"); return; }
+        if (title.length > 80 || bodyText.length > 3000) { showToast("標題最多 80 字，內容最多 3000 字"); return; }
+        sections.push({ title, audience: box.querySelector(".ed-audience").value, body: bodyText });
+    }
+    try {
+        await Api.put("api/notices", { sections });
+        showToast("已儲存 Saved");
+        closeEditor();
+        await load();
+    } catch (error) {
+        showToast(error.message);
+    }
+}
+
+document.getElementById("editBtn").addEventListener("click", openEditor);
+document.getElementById("cancelEditBtn").addEventListener("click", closeEditor);
+document.getElementById("saveNoticesBtn").addEventListener("click", save);
+document.getElementById("addSectionBtn").addEventListener("click", () => {
+    document.getElementById("editorSections").append(sectionEditor({ title: "", audience: "all", items: [] }));
+});
+document.getElementById("logoutBtn").addEventListener("click", async () => {
+    try { await Api.post("api/logout"); } catch { /* 忽略 */ }
+    location.replace("./");
+});
+
+init();

@@ -231,11 +231,27 @@ function renderDayPanels() {
             && !m.not_playing.includes(d.id));  // 只住宿、不去比賽的人不算
         const staffGoing = going.filter((m) => m.role !== "player");
         const restNames = state.members.filter((m) => m.not_playing.includes(d.id)).map((m) => m.name);
+        // 球員出席名單（不含教練、領隊）
+        const players = state.members.filter((m) => m.role === "player");
+        const modeOf = (m) => m.attendance[String(d.id)];
+        const pGoing = players.filter((m) => ["group", "self", "day_trip"].includes(modeOf(m)) && !m.not_playing.includes(d.id));
+        const pAbsent = players.filter((m) => modeOf(m) === "absent");
+        const pRest = players.filter((m) => m.not_playing.includes(d.id));
+        const pUnfilled = players.filter((m) => modeOf(m) === undefined);
+        const names = (list) => list.length ? list.map((m) => m.name).join("、") : "—";
+        const roster = el("details", { className: "roster" }, [
+            el("summary", null, ["球員出席名單：去 " + pGoing.length + " · 不去 " + (pAbsent.length + pRest.length + pUnfilled.length)]),
+            el("p", { className: "small" }, [el("strong", { text: "會去比賽：" }), names(pGoing)]),
+            el("p", { className: "small" }, [el("strong", { text: "沒有去：" }), names(pAbsent)]),
+            el("p", { className: "small" }, [el("strong", { text: "只住宿、不比賽：" }), names(pRest)]),
+            el("p", { className: "small" }, [el("strong", { text: "未填寫：" }), names(pUnfilled)])
+        ]);
         panel.append(el("p", { className: "player-count" }, [
             "出賽球員 ", el("strong", { text: String(going.length - staffGoing.length) }), " 人",
             el("span", { className: "muted", text: " · 教練/領隊 " + staffGoing.length + " 人" +
                 (staffGoing.length ? "（" + staffGoing.map((m) => m.name).join("、") + "）" : "") +
                 (restNames.length ? " · 只住宿不比賽：" + restNames.join("、") : "") })]));
+        panel.append(roster);
         if (!d.lodging) {
             panel.append(el("div", { className: "stats cols-3" }, [
                 stat(c.group + c.self + c.day_trip, "會去", true), stat(c.absent, "沒有去"), stat(c.unfilled, "未填寫")

@@ -23,7 +23,8 @@ def session_info(request: Request, db: Session = Depends(get_db)):
     if mid is not None:
         m = db.get(Member, mid)
         if m and m.token_version == request.session.get("member_ver"):
-            member = {"id": m.id, "name": m.name, "submitted": m.submitted, "is_viewer": m.is_viewer}
+            member = {"id": m.id, "name": m.name, "submitted": m.submitted, "is_viewer": m.is_viewer,
+                      "role": m.role}
     return {"csrf": csrf, "member": member, "is_admin": bool(request.session.get("admin_email"))}
 
 
@@ -112,12 +113,17 @@ def board(member: Member = Depends(current_member), db: Session = Depends(get_db
     out = []
     ds = sv.dates(db)
     lodging = sv.lodging_ids(ds)
+    can_roster = sv.can_see_roster(member)
     for d in ds:
         my_mode = sv.mode_of(db, member.id, d.id)
         item = {"id": d.id, "day": d.day.isoformat(), "my_mode": my_mode,
                 "lodging": d.id in lodging, "counts": sv.date_counts(db, d.id, total),
                 # 各出席方式的名單：所有登入的成員都看得到，方便互相確認
-                "lists": sv.mode_lists(db, d.id)}
+                "lists": sv.mode_lists(db, d.id),
+                # 已選好房間的名單，用來在「一起訂」名單上區分顏色
+                "assigned": sv.assigned_names(db, d.id)}
+        if can_roster:
+            item["roster"] = sv.player_roster(db, d.id)
         # 分房資料只給當天「一起訂」的人（後端過濾，不是前端隱藏）
         if my_mode == "group":
             item["group_names"] = item["lists"]["group"]

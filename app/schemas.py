@@ -170,5 +170,29 @@ class BusPaidUpdate(BaseModel):
     paid: bool
 
 
+class NoticeSectionIn(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+    audience: Literal["all", "staff"] = "all"
+    body: str = Field(default="", max_length=3000)
+
+    @field_validator("title")
+    @classmethod
+    def clean_title(cls, v: str) -> str:
+        return _clean(v)
+
+    @field_validator("body")
+    @classmethod
+    def clean_body(cls, v: str) -> str:
+        # 內文允許換行（每行一個項目），其他控制字元不允許
+        if any(ord(c) < 32 and c not in "\n\r\t" for c in v):
+            raise ValueError("不可包含控制字元")
+        lines = [line.strip() for line in v.replace("\r\n", "\n").split("\n")]
+        return "\n".join(line for line in lines if line)
+
+
+class NoticesUpdate(BaseModel):
+    sections: list[NoticeSectionIn] = Field(max_length=20)
+
+
 class RoleUpdate(BaseModel):
     role: Literal["player", "coach", "leader"]

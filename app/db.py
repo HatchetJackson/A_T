@@ -36,6 +36,7 @@ class AppSettings(Base):
     transport_locked: Mapped[bool] = mapped_column(Boolean, default=False)
     bus_payer_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     bus_enabled: Mapped[bool] = mapped_column(Boolean, default=False)  # 這次有沒有訂小巴
+    notices_seeded: Mapped[bool] = mapped_column(Boolean, default=False)  # 只放一次預設注意事項
 
 
 class CompetitionDate(Base):
@@ -160,6 +161,35 @@ class TransportChoice(Base):
     car_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+class NoticeSection(Base):
+    """注意事項頁的一個區塊：標題、對象、每行一個項目。"""
+    __tablename__ = "notice_sections"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    title: Mapped[str] = mapped_column(String(80))
+    audience: Mapped[str] = mapped_column(String(10), default="all")  # all 所有人、staff 領隊與檢視者
+    body: Mapped[str] = mapped_column(String(3000), default="")
+
+
+DEFAULT_NOTICES = [
+    ("所有人應攜帶的東西 What everyone should bring", "all", "\n".join([
+        "學生證和健保卡 Student ID card and NHI card",
+        "深色及淺色共兩套球衣、球襪 Two kits (dark and light) with socks",
+        "護脛 Shin guards",
+        "球鞋（釘鞋） Football boots",
+        "隱形眼鏡（近視者不能戴眼鏡比賽） Contact lenses (glasses are not allowed in matches)",
+        "換洗衣物（有住宿者需要） Change of clothes (if staying overnight)",
+        "充電器 Phone charger",
+    ])),
+    ("領隊或檢視者應攜帶的東西 What leaders should bring", "staff", "\n".join([
+        "在學證明表（檢錄要用，務必帶到賽場！！） Proof of enrollment form (required at check-in — must bring!)",
+        "足球（應分配人攜帶） Footballs (assign people to carry them)",
+        "背心（應分配人攜帶） Training bibs (assign people to carry them)",
+        "隊長臂章 Captain's armband",
+    ])),
+]
+
+
 # 既有資料表要補的欄位：create_all 只會建立新資料表，不會替舊資料表加欄位，
 # 所以在這裡用 ALTER TABLE 補上，原有資料不受影響。
 _ADDED_COLUMNS = {
@@ -176,6 +206,7 @@ _ADDED_COLUMNS = {
         "transport_locked": "BOOLEAN NOT NULL DEFAULT FALSE",
         "bus_payer_id": "INTEGER",
         "bus_enabled": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "notices_seeded": "BOOLEAN NOT NULL DEFAULT FALSE",
     },
     "attendance": {"plays": "BOOLEAN NOT NULL DEFAULT TRUE"},
     "room_types": {"price": "INTEGER NOT NULL DEFAULT 0"},
@@ -200,6 +231,13 @@ def init_db():
     with SessionLocal() as db:
         if db.get(AppSettings, 1) is None:
             db.add(AppSettings(id=1))
+            db.commit()
+        s = db.get(AppSettings, 1)
+        if not s.notices_seeded:
+            # 第一次啟動放入預設內容；之後就算全部刪除也不會再自動補回
+            for i, (title, audience, body) in enumerate(DEFAULT_NOTICES):
+                db.add(NoticeSection(position=i, title=title, audience=audience, body=body))
+            s.notices_seeded = True
             db.commit()
 
 

@@ -118,6 +118,20 @@ def current_admin(request: Request) -> str:
     return email
 
 
+def current_member_or_admin(request: Request, db: Session = Depends(get_db)) -> dict:
+    """唯讀頁面（例如注意事項）：成員或管理員都可以看。"""
+    from .config import ADMIN_EMAILS
+
+    email = request.session.get("admin_email")
+    if email and email in ADMIN_EMAILS:
+        return {"admin": True, "viewer": True}
+    mid = request.session.get("member_id")
+    member = db.get(Member, mid) if mid is not None else None
+    if member is None or member.token_version != request.session.get("member_ver"):
+        raise HTTPException(status_code=401, detail="請先登入 / Please log in")
+    return {"admin": False, "viewer": member.is_viewer}
+
+
 def current_payment_manager(request: Request, db: Session = Depends(get_db)) -> str:
     """付款資料只給管理員或「檢視者」成員。每次請求都重新查資料庫，取消檢視者後立即失效。"""
     from .config import ADMIN_EMAILS
