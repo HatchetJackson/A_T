@@ -200,6 +200,57 @@ def test_prices_viewer_payments(admin):
     assert admin.get("/api/payments").status_code == 200
 
 
+def test_reserve_and_assign(admin):
+    admin.put("/api/admin/settings", json={"phase": "open", "hotel_name": "飯店"})
+    admin.post("/api/admin/dates", json={"start": "2027-03-01", "end": "2027-03-05"})
+    admin.post("/api/admin/room-types", json={"name": "女生雙人房", "capacity": 2, "price": 2000})
+    admin.post("/api/admin/room-types", json={"name": "男生四人房", "capacity": 4, "price": 4000})
+    ov = admin.get("/api/admin/overview").json()
+    nights = [d["id"] for d in ov["dates"] if "2027-03-01" <= d["day"] <= "2027-03-04"]
+    types = {t["name"]: t["id"] for t in ov["room_types"]}
+    for n in nights:
+        admin.post("/api/admin/rooms", json={"date_id": n, "room_type_id": types["女生雙人房"], "count": 1})
+        admin.post("/api/admin/rooms", json={"date_id": n, "room_type_id": types["男生四人房"], "count": 1})
+    made = {c["name"]: c for c in admin.post("/api/admin/members/bulk", json={"names": ["GirlA", "GirlB", "Boy1"]}).json()["created"]}
+    cs = {n: login(c["id"], c["code"]) for n, c in made.items()}
+    def attend(c, group_nights):
+        entries = [{"date_id": d["id"], "mode": ("group" if d["id"] in group_nights else "day_trip") if d["lodging"] else "day_trip"}
+                   for d in c.get("/api/attendance").json()["dates"]]
+        assert c.put("/api/attendance", json={"entries": entries}).status_code == 200
+    attend(cs["GirlA"], nights); attend(cs["GirlB"], nights[3:]); attend(cs["Boy1"], nights)
+
+    rooms = {d["id"]: d["rooms"] for d in admin.get("/api/admin/overview").json()["dates"]}
+    girl = {n: next(r["id"] for r in rooms[n] if r["type"] == "女生雙人房") for n in nights}
+    boy = {n: next(r["id"] for r in rooms[n] if r["type"] == "男生四人房") for n in nights}
+
+    # 保留四晚的女生房
+    assert admin.put(f"/api/admin/rooms/{girl[nights[0]]}/reserve", json={"reserved": True, "apply_all": True}).json()["updated"] >= 4
+    # 指定 GirlA 四晚、GirlB 只有最後一晚一起訂
+    r = admin.post(f"/api/admin/rooms/{girl[nights[0]]}/assign", json={"member_id": made["GirlA"]["id"], "apply_all": True}).json()
+    assert len(r["assigned"]) == 4
+    r = admin.post(f"/api/admin/rooms/{girl[nights[0]]}/assign", json={"member_id": made["GirlB"]["id"], "apply_all": True})
+    assert r.status_code == 422  # 第一晚 GirlB 沒有一起訂
+    r = admin.post(f"/api/admin/rooms/{girl[nights[3]]}/assign", json={"member_id": made["GirlB"]["id"], "apply_all": True}).json()
+    assert r["assigned"] == ["2027-03-04"]
+
+    # 男生不能選進保留房；女生不能自行離開或換房
+    assert cs["Boy1"].post(f"/api/rooms/{girl[nights[1]]}/join").status_code == 403
+    assert cs["GirlA"].post("/api/rooms/leave", json={"date_id": nights[0]}).status_code == 403
+    assert cs["GirlA"].post(f"/api/rooms/{boy[nights[0]]}/join").status_code == 403
+    assert cs["Boy1"].post(f"/api/rooms/{boy[nights[0]]}/join").status_code == 200
+    # 一般成員不能呼叫管理 API
+    assert cs["Boy1"].post(f"/api/admin/rooms/{girl[nights[0]]}/assign", json={"member_id": made["Boy1"]["id"]}).status_code == 403
+    # 房間已滿
+    assert admin.post(f"/api/admin/rooms/{girl[nights[3]]}/assign", json={"member_id": made["Boy1"]["id"]}).status_code == 409
+    b = cs["GirlA"].get("/api/board").json()
+    d0 = next(d for d in b["dates"] if d["id"] == nights[0])
+    assert next(x for x in d0["rooms"] if x["id"] == girl[nights[0]])["reserved"] is True
+    assert b["my_cost"]["total"] == 2000 * 3 + 1000
+    # 取消保留後可自行離開
+    admin.put(f"/api/admin/rooms/{girl[nights[0]]}/reserve", json={"reserved": False, "apply_all": False})
+    assert cs["GirlA"].post("/api/rooms/leave", json={"date_id": nights[0]}).status_code == 200
+
+
 def test_rate_limit():
     login_limiter.reset("ip:testclient")
     c = client()

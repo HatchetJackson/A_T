@@ -41,6 +41,9 @@ async def security_headers(request: Request, call_next):
     resp.headers["X-Frame-Options"] = "DENY"
     if request.url.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
+    else:
+        # 前端檔案每次都向伺服器確認是否有新版（沒變時回 304，不會重新下載）
+        resp.headers["Cache-Control"] = "no-cache"
     if IS_PROD:
         resp.headers["Strict-Transport-Security"] = "max-age=31536000"
     return resp

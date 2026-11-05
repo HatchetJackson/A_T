@@ -261,20 +261,61 @@ function renderDayPanels() {
                         onclick: () => act(() => Api.del("api/admin/assignments/" + o.assignment_id), "已移出") })]));
             }
             for (let i = room.occupants.length; i < room.capacity; i++) list.append(el("li", { className: "is-empty", text: "空床位" }));
-            grid.append(el("div", { className: "room" }, [
-                el("div", { className: "room-head" }, [el("span", { className: "room-label", text: room.label }),
-                    el("span", { className: "room-cap", text: room.occupants.length + " / " + room.capacity })]),
-                list,
-                el("button", { type: "button", className: "btn btn-danger btn-sm", text: "刪除房間",
-                    onclick: () => {
-                        if (confirm("刪除 " + room.label + "？房內的人會被移出。"))
-                            act(() => Api.del("api/admin/rooms/" + room.id), "已刪除房間");
-                    } })
-            ]));
+            grid.append(renderAdminRoom(room, d, list, groupMembers));
         }
         panel.append(grid);
         wrap.append(panel);
     }
+}
+
+/* 單一房間卡片：保留開關、指定入住、刪除 */
+function renderAdminRoom(room, d, list, groupMembers) {
+    const inRoom = new Set(room.occupants.map((o) => o.member_id));
+    const full = room.occupants.length >= room.capacity;
+
+    // 保留開關
+    const reserveBox = el("input", { type: "checkbox", checked: room.reserved, "aria-label": room.label + " 保留" });
+    reserveBox.addEventListener("change", () => {
+        const others = confirm("要同時套用到其他晚上的「" + room.label + "」嗎？\n按「確定」套用到所有晚上，按「取消」只改這一晚。");
+        act(() => Api.put("api/admin/rooms/" + room.id + "/reserve", { reserved: reserveBox.checked, apply_all: others }),
+            reserveBox.checked ? "已保留 " + room.label : "已取消保留 " + room.label);
+    });
+
+    // 指定入住：只列出當晚「一起訂」且不在這間房的人
+    const pick = el("select", { "aria-label": "選擇要放入 " + room.label + " 的人" });
+    pick.append(el("option", { value: "", text: "選擇成員…" }));
+    for (const m of groupMembers) {
+        if (!inRoom.has(m.id)) pick.append(el("option", { value: String(m.id), text: m.name }));
+    }
+    const allNights = el("input", { type: "checkbox", checked: true });
+    const assignBtn = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "放入", disabled: full });
+    assignBtn.addEventListener("click", async () => {
+        const memberId = Number(pick.value);
+        if (!memberId) { showToast("請先選擇成員"); return; }
+        const r = await act(() => Api.post("api/admin/rooms/" + room.id + "/assign", { member_id: memberId, apply_all: allNights.checked }));
+        if (r) {
+            let msg = "已放入：" + r.assigned.map(formatDay).join("、");
+            if (r.skipped_full.length) msg += "；已滿略過：" + r.skipped_full.map(formatDay).join("、");
+            showToast(msg);
+        }
+    });
+
+    const box = el("div", { className: "room" + (room.reserved ? " is-reserved" : "") }, [
+        el("div", { className: "room-head" }, [
+            el("span", { className: "room-label" }, [room.label, room.reserved ? el("span", { className: "lock-tag", text: "保留" }) : null]),
+            el("span", { className: "room-cap", text: room.occupants.length + " / " + room.capacity })]),
+        list,
+        el("label", { className: "toggle" }, [reserveBox, " 保留（其他人不能自行選入或離開）"]),
+        el("div", { className: "assign-row" }, [pick, assignBtn]),
+        el("label", { className: "toggle small" }, [allNights, " 同時放入此人其他晚上的「" + room.label + "」"]),
+        el("button", { type: "button", className: "btn btn-danger btn-sm", text: "刪除房間",
+            onclick: () => {
+                if (confirm("刪除 " + room.label + "？房內的人會被移出。"))
+                    act(() => Api.del("api/admin/rooms/" + room.id), "已刪除房間");
+            } })
+    ]);
+    if (full) box.querySelector(".assign-row").append(el("span", { className: "muted small", text: "已滿" }));
+    return box;
 }
 
 function stat(num, label, isMain) {

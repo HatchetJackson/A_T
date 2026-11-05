@@ -10,7 +10,8 @@ from . import services as sv
 from .db import (Assignment, Attendance, CompetitionDate, Member, Room,
                  RoomType, get_db)
 from .schemas import (DateRangeCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
-                      RoomTypeCreate, RoomTypePrice, SettingsUpdate, ViewerUpdate)
+                      RoomTypeCreate, RoomTypePrice, SettingsUpdate, ViewerUpdate,
+                      AssignMember, ReserveRoom)
 from .security import current_admin, generate_code, hash_code
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(current_admin)])
@@ -199,6 +200,61 @@ def delete_room(room_id: int, db: Session = Depends(get_db)):
     db.execute(delete(Room).where(Room.id == room_id))
     db.commit()
     return {"ok": True}
+
+
+def _same_label_rooms(db: Session, room: Room) -> list[Room]:
+    """這間房，加上其他晚上同名的房間（依日期排序）。"""
+    return list(db.scalars(select(Room).join(CompetitionDate, CompetitionDate.id == Room.date_id)
+                           .where(Room.label == room.label).order_by(CompetitionDate.day)))
+
+
+@router.post("/rooms/{room_id}/assign")
+def assign_member(room_id: int, body: AssignMember, db: Session = Depends(get_db)):
+    """管理員把指定成員放進房間；不受「開放選房」階段與保留限制。"""
+    room = db.scalar(select(Room).where(Room.id == room_id).with_for_update())
+    if room is None or db.get(Member, body.member_id) is None:
+        raise HTTPException(status_code=404, detail="找不到房間或成員")
+    targets = _same_label_rooms(db, room) if body.apply_all else [room]
+    days = {d.id: d.day.isoformat() for d in sv.dates(db)}
+    done, skipped = [], []
+    for r in targets:
+        day = days.get(r.date_id, "")
+        if sv.mode_of(db, body.member_id, r.date_id) != "group":
+            if r.id == room.id:
+                raise HTTPException(status_code=422, detail="這個人當晚不是「和大家一起訂」，請先請他修改出席")
+            continue  # 其他晚上沒有一起訂就略過，不算錯誤
+        current = db.scalar(select(Assignment).where(Assignment.member_id == body.member_id,
+                                                     Assignment.date_id == r.date_id))
+        if current and current.room_id == r.id:
+            done.append(day)
+            continue
+        capacity = db.get(RoomType, r.room_type_id).capacity
+        used = db.scalar(select(func.count()).select_from(Assignment).where(Assignment.room_id == r.id))
+        if used >= capacity:
+            if r.id == room.id:
+                raise HTTPException(status_code=409, detail="這間房已滿，請先移出其他人")
+            skipped.append(day)
+            continue
+        if current:
+            db.delete(current)
+            db.flush()
+        db.add(Assignment(room_id=r.id, member_id=body.member_id, date_id=r.date_id))
+        db.flush()
+        done.append(day)
+    db.commit()
+    return {"assigned": done, "skipped_full": skipped}
+
+
+@router.put("/rooms/{room_id}/reserve")
+def reserve_room(room_id: int, body: ReserveRoom, db: Session = Depends(get_db)):
+    room = db.get(Room, room_id)
+    if room is None:
+        raise HTTPException(status_code=404, detail="找不到房間")
+    targets = _same_label_rooms(db, room) if body.apply_all else [room]
+    for r in targets:
+        r.reserved = body.reserved
+    db.commit()
+    return {"updated": len(targets)}
 
 
 @router.delete("/assignments/{assignment_id}")

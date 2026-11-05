@@ -58,6 +58,7 @@ def rooms_with_occupants(db: Session, date_id: int) -> list[dict]:
         t = types[r.room_type_id]
         people = occ.get(r.id, [])
         out.append({"id": r.id, "label": r.label, "type": t.name, "capacity": t.capacity,
+                    "reserved": r.reserved,
                     "price": t.price, "occupants": people,
                     "share_now": share_of(t.price, len(people)),
                     "share_full": share_of(t.price, t.capacity)})

@@ -337,9 +337,13 @@ function renderDateCard(d, phase) {
 function renderRoom(room, d, phase) {
     const mine = d.my_room_id === room.id;
     const full = room.occupants.length >= room.capacity;
-    const box = el("div", { className: "room" + (mine ? " is-mine" : "") + (full ? " is-full" : "") });
+    // 我目前的房間若被保留，就不能自行換房
+    const myRoom = d.rooms.find((r) => r.id === d.my_room_id);
+    const lockedIn = Boolean(myRoom && myRoom.reserved);
+    const box = el("div", { className: "room" + (mine ? " is-mine" : "") + (full ? " is-full" : "") + (room.reserved ? " is-reserved" : "") });
     box.append(el("div", { className: "room-head" }, [
-        el("span", { className: "room-label", text: room.label }),
+        el("span", { className: "room-label" }, [room.label,
+            room.reserved ? el("span", { className: "lock-tag", text: "保留 Reserved" }) : null]),
         el("span", { className: "room-cap", text: room.occupants.length + " / " + room.capacity })
     ]));
     if (room.price > 0) {
@@ -348,7 +352,8 @@ function renderRoom(room, d, phase) {
         const ifJoin = Math.round(room.price / Math.min(Math.max(n, 1), room.capacity));
         box.append(el("div", { className: "room-price" }, [
             el("span", { text: "每晚 " + money(room.price) + " / night" }),
-            el("span", { className: "room-share", text: (mine ? "目前每人 Now " : "加入後每人 If you join ") + money(mine ? room.share_now : ifJoin) }),
+            // 保留房不開放選入，只顯示目前每人金額
+            el("span", { className: "room-share", text: (mine || room.reserved ? "目前每人 Now " : "加入後每人 If you join ") + money(mine || room.reserved ? room.share_now : ifJoin) }),
             el("span", { className: "muted", text: "住滿每人 When full " + money(room.share_full) })
         ]));
     }
@@ -357,7 +362,12 @@ function renderRoom(room, d, phase) {
     for (let i = room.occupants.length; i < room.capacity; i++) beds.append(el("li", { className: "is-empty", text: "空床位 Open" }));
     box.append(beds);
 
-    if (phase === "open") {
+    if (phase === "open" && room.reserved) {
+        box.append(el("p", { className: "muted small" }, [bi(mine ? "這間由負責人為你安排。" : "這間由負責人安排，無法自行選入。",
+            mine ? "The organizer assigned you to this room." : "Assigned by the organizer; not open for selection.")]));
+    } else if (phase === "open" && lockedIn) {
+        // 已被安排在保留房，其他房間不顯示按鈕
+    } else if (phase === "open") {
         if (mine) {
             box.append(el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "離開這間 Leave",
                 onclick: () => leaveRoom(d.id) }));

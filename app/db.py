@@ -78,6 +78,8 @@ class Room(Base):
     date_id: Mapped[int] = mapped_column(ForeignKey("competition_dates.id"))
     room_type_id: Mapped[int] = mapped_column(ForeignKey("room_types.id"))
     label: Mapped[str] = mapped_column(String(50))
+    # 保留：由管理員安排入住，其他成員不能自行選入，房內的人也不能自行離開
+    reserved: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Assignment(Base):
@@ -99,6 +101,7 @@ _ADDED_COLUMNS = {
         "paid_amount": "INTEGER NOT NULL DEFAULT 0",
     },
     "room_types": {"price": "INTEGER NOT NULL DEFAULT 0"},
+    "rooms": {"reserved": "BOOLEAN NOT NULL DEFAULT FALSE"},
 }
 
 

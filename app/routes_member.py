@@ -143,6 +143,10 @@ def join_room(room_id: int, member: Member = Depends(current_member), db: Sessio
                                                  Assignment.date_id == room.date_id))
     if current and current.room_id == room.id:
         return {"ok": True}
+    if room.reserved:
+        raise HTTPException(status_code=403, detail="這間房已由負責人保留 / This room is reserved by the organizer")
+    if current and db.get(Room, current.room_id).reserved:
+        raise HTTPException(status_code=403, detail="你的房間由負責人安排，無法自行換房 / Your room was assigned by the organizer")
     used = db.scalar(select(func.count()).select_from(Assignment).where(Assignment.room_id == room.id))
     if used >= capacity:
         raise HTTPException(status_code=409, detail="這間房已滿 / This room is full")
@@ -162,6 +166,10 @@ def join_room(room_id: int, member: Member = Depends(current_member), db: Sessio
 def leave_room(body: LeaveRoom, member: Member = Depends(current_member), db: Session = Depends(get_db)):
     if sv.settings(db).phase != "open":
         raise HTTPException(status_code=409, detail="目前不是開放選房階段 / Room selection is not open")
+    current = db.scalar(select(Assignment).where(Assignment.member_id == member.id,
+                                                 Assignment.date_id == body.date_id))
+    if current and db.get(Room, current.room_id).reserved:
+        raise HTTPException(status_code=403, detail="你的房間由負責人安排，無法自行離開 / Your room was assigned by the organizer")
     db.execute(delete(Assignment).where(Assignment.member_id == member.id,
                                         Assignment.date_id == body.date_id))
     db.commit()

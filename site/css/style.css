@@ -246,3 +246,10 @@ button.stat.is-active { border-color: var(--brand); background: var(--surface); 
   .pay-table th:nth-child(2), .pay-table td:nth-child(2) { display: none; }
 }
 .pay-summary strong { font-size: 1rem; white-space: nowrap; }
+
+/* ---- 保留房間 ---- */
+.room.is-reserved { background: #fff6ee; border-style: dashed; border-color: var(--accent); }
+.room.is-reserved.is-mine { border-style: solid; border-color: var(--brand); }
+.lock-tag { margin-left: .4rem; font-size: .72rem; font-weight: 700; padding: .05rem .45rem; border-radius: 999px; background: var(--accent); color: #fff; vertical-align: middle; }
+.assign-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.assign-row select { flex: 1 1 120px; width: auto; min-height: 36px; padding: .3rem .5rem; }

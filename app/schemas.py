@@ -93,6 +93,17 @@ class PaidUpdate(BaseModel):
     paid: bool
 
 
+class AssignMember(BaseModel):
+    member_id: int
+    # 同時套用到此人其他「一起訂」的晚上中，同名（label 相同）的房間
+    apply_all: bool = False
+
+
+class ReserveRoom(BaseModel):
+    reserved: bool
+    apply_all: bool = False
+
+
 class RoomsCreate(BaseModel):
     date_id: int
     room_type_id: int
