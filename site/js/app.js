@@ -117,8 +117,23 @@ function renderAttendanceForm(dates, locked) {
             options.append(el("label", null, [input, bi(zh[mode], en[mode])]));
         }
         const note = d.lodging ? "當晚需住宿 Overnight stay" : "不需住宿 No stay";
-        attendList.append(el("fieldset", { className: "attend-day", dataset: { dateId: String(d.id), day: formatDay(d.day) } },
-            [el("legend", null, [formatDay(d.day), el("span", { className: "date-sub", text: note })]), options]));
+        const fs = el("fieldset", { className: "attend-day", dataset: { dateId: String(d.id), day: formatDay(d.day) } },
+            [el("legend", null, [formatDay(d.day), el("span", { className: "date-sub", text: note })]), options]);
+        if (d.lodging) {
+            // 只住宿、不去比賽：僅在選了一起訂或自己訂時可以勾選
+            const rest = el("input", { type: "checkbox", className: "rest-box", checked: d.plays === false, disabled: locked });
+            const sync = () => {
+                const picked = options.querySelector("input:checked");
+                const ok = picked && (picked.value === "group" || picked.value === "self");
+                rest.disabled = locked || !ok;
+                if (!ok) rest.checked = false;
+            };
+            options.addEventListener("change", sync);
+            sync();
+            fs.append(el("label", { className: "rest-option" }, [rest,
+                bi("這天只住宿，不去比賽", "Staying only, not competing this day")]));
+        }
+        attendList.append(fs);
     }
     document.getElementById("attendSubmit").disabled = locked || dates.length === 0;
 }
@@ -132,7 +147,8 @@ async function handleAttendance(event) {
             attendError.textContent = "還有日期沒有選擇 / Missing: " + fs.dataset.day;
             return;
         }
-        entries.push({ date_id: Number(fs.dataset.dateId), mode: picked.value });
+        const rest = fs.querySelector(".rest-box");
+        entries.push({ date_id: Number(fs.dataset.dateId), mode: picked.value, plays: !(rest && rest.checked) });
     }
     setBusy(attendForm, true);
     try {
@@ -281,7 +297,8 @@ function renderStats(d) {
         const ul = el("ul", { className: "name-list" });
         for (const n of names) {
             ul.append(el("li", { className: n === me.name ? "is-me" : "" },
-                [n, staffNames.has(n) ? el("span", { className: "staff-tag", text: "教練/領隊 Staff" }) : null]));
+                [n, staffNames.has(n) ? el("span", { className: "staff-tag", text: "教練/領隊 Staff" }) : null,
+                 d.lists.not_playing.includes(n) ? el("span", { className: "staff-tag rest-tag", text: "只住宿 Stay only" }) : null]));
         }
         panel.append(ul);
     }
@@ -298,12 +315,13 @@ function renderStats(d) {
         grid.append(btn);
     });
     // 出賽球員人數：去掉教練與領隊
-    const attending = [...d.lists.group, ...d.lists.self, ...d.lists.day_trip];
+    const rest = new Set(d.lists.not_playing);
+    const attending = [...d.lists.group, ...d.lists.self, ...d.lists.day_trip].filter((n) => !rest.has(n));
     const staff = attending.filter((n) => staffNames.has(n)).length;
     const players = el("p", { className: "player-count" }, [
         el("span", null, ["出賽球員 ", el("strong", { text: String(attending.length - staff) }), " 人"]),
-        el("span", { className: "muted", text: " · 教練/領隊 " + staff + " 人" }),
-        el("span", { className: "en", text: "Players " + (attending.length - staff) + " · Coaches/Leaders " + staff })
+        el("span", { className: "muted", text: " · 教練/領隊 " + staff + " 人" + (rest.size ? " · 只住宿 " + rest.size + " 人" : "") }),
+        el("span", { className: "en", text: "Players " + (attending.length - staff) + " · Coaches/Leaders " + staff + (rest.size ? " · Stay only " + rest.size : "") })
     ]);
     wrap.append(grid, players, panel);
     show(openLists[d.id] || null);
@@ -317,7 +335,8 @@ function renderDateCard(d, phase) {
         el("h2", { className: "date-title" }, [formatDay(d.day),
             d.lodging ? el("span", { className: "night-tag", text: "當晚住宿 Overnight" }) : null]),
         el("span", { className: "my-mode" + (isGroup ? "" : " is-other") },
-            ["我 Me：" + modeLabel(d.my_mode, d.lodging), el("span", { className: "en", text: modeLabelEn(d.my_mode, d.lodging) })])
+            ["我 Me：" + modeLabel(d.my_mode, d.lodging) + (d.lists.not_playing.includes(me.name) ? "（只住宿）" : ""),
+             el("span", { className: "en", text: modeLabelEn(d.my_mode, d.lodging) + (d.lists.not_playing.includes(me.name) ? " (stay only)" : "") })])
     ]));
     card.append(renderStats(d));
     card.append(el("p", { className: "muted small hint" }, [bi("點數字可以看名單。", "Tap a number to see who.")]));

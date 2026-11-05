@@ -21,6 +21,7 @@ ATTEND_MODES = ("group", "self", "day_trip")
 
 def leg_labels(origin: str) -> dict[str, dict]:
     return {
+        "origin_to_lodging": {"zh": f"{origin} → 住宿處", "en": "Origin → Lodging"},
         "to_venue": {"zh": f"{origin} → 比賽場地", "en": "Origin → Venue"},
         "lodging_to_venue": {"zh": "住宿處 → 比賽場地", "en": "Lodging → Venue"},
         "to_lodging": {"zh": "比賽場地 → 住宿處", "en": "Venue → Lodging"},
@@ -34,7 +35,9 @@ def required_legs(db: Session) -> dict[int, dict[int, list[str]]]:
     lodging = sv.lodging_ids(ds)
     by_day = {d.day: d.id for d in ds}
     prev = {d.id: by_day.get(d.day - timedelta(days=1)) for d in ds}
-    att = {(a.member_id, a.date_id): a.mode for a in db.scalars(select(Attendance))}
+    rows = list(db.scalars(select(Attendance)))
+    att = {(a.member_id, a.date_id): a.mode for a in rows}
+    plays = {(a.member_id, a.date_id): a.plays for a in rows}
     out: dict[int, dict[int, list[str]]] = {}
     for mid in db.scalars(select(Member.id)):
         per = {}
@@ -46,11 +49,28 @@ def required_legs(db: Session) -> dict[int, dict[int, list[str]]]:
             p = prev[d.id]
             stayed_prev = p is not None and p in lodging and att.get((mid, p)) in STAY_MODES
             stays = d.id in lodging and mode in STAY_MODES
+            if not plays.get((mid, d.id), True):
+                # 只住宿、不去比賽：前一晚沒住的人要從出發地直接到住宿處；已經住著就不需要交通
+                per[d.id] = [] if stayed_prev else ["origin_to_lodging"]
+                continue
             legs = ["lodging_to_venue" if stayed_prev else "to_venue"]
             legs.append("to_lodging" if stays else "to_home")
             per[d.id] = [leg for leg in LEGS if leg in legs]  # 依固定順序排列
         out[mid] = per
     return out
+
+
+def players_count(db: Session, date_id: int) -> dict:
+    """當天出賽球員人數：有去比賽，且身分是球員（不含教練、領隊、只住宿的人）。"""
+    roles = dict(db.execute(select(Member.id, Member.role)).all())
+    players = staff = 0
+    for a in db.scalars(select(Attendance).where(Attendance.date_id == date_id)):
+        if a.mode in ATTEND_MODES and a.plays:
+            if roles.get(a.member_id) == "player":
+                players += 1
+            else:
+                staff += 1
+    return {"players": players, "staff": staff}
 
 
 def availability(db: Session):
@@ -63,12 +83,13 @@ def valid_choices(db: Session) -> list[TransportChoice]:
     """只留下仍然有效的選擇（出席變動、車輛或小巴取消後，舊選擇自動失效）。"""
     req = required_legs(db)
     bus_legs, car_legs = availability(db)
+    bus_on = sv.settings(db).bus_enabled
     cars = {c.id: c for c in db.scalars(select(Car))}
     ok = []
     for c in db.scalars(select(TransportChoice)):
         if c.leg not in req.get(c.member_id, {}).get(c.date_id, []):
             continue
-        if c.kind == "minibus" and (c.date_id, c.leg) not in bus_legs:
+        if c.kind == "minibus" and (not bus_on or (c.date_id, c.leg) not in bus_legs):
             continue
         if c.kind in ("car", "drive"):
             car = cars.get(c.car_id)

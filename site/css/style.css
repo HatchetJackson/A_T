@@ -332,3 +332,12 @@ button.stat.is-active { border-color: var(--brand); background: var(--surface); 
 .t-grid input[type=checkbox] { width: auto; min-height: 0; accent-color: var(--brand); }
 #managePanel { display: grid; gap: 16px; }
 #personal { display: grid; gap: 16px; }
+
+/* ---- 只住宿、開車行程 ---- */
+.rest-option { display: flex; align-items: flex-start; gap: .45rem; margin-top: 8px; font-size: .9rem; cursor: pointer; }
+.rest-option input { width: auto; min-height: 0; margin-top: .25rem; accent-color: var(--brand); }
+.rest-option:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+.rest-tag { background: #e8eefc; color: #34508f; }
+.drive-card { border-left: 5px solid hsl(205 60% 55%); }
+.drive-row { flex-wrap: wrap; }
+.drive-pax { font-weight: 600; text-align: right; }

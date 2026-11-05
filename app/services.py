@@ -30,6 +30,10 @@ def normalize_after_date_change(db: Session):
         return
     db.execute(delete(Assignment).where(Assignment.date_id.in_(non_lodging)))
     db.execute(delete(Room).where(Room.date_id.in_(non_lodging)))
+    # 原本「只住宿、不去比賽」的人：那天既不住也不比，改為沒去
+    db.execute(update(Attendance).where(Attendance.date_id.in_(non_lodging),
+                                        Attendance.mode.in_(("group", "self")), Attendance.plays.is_(False))
+               .values(mode="absent", plays=True))
     db.execute(update(Attendance).where(Attendance.date_id.in_(non_lodging),
                                         Attendance.mode.in_(("group", "self")))
                .values(mode="day_trip"))
@@ -99,11 +103,13 @@ def remove_assignments_not_group(db: Session, member_id: int):
 
 def mode_lists(db: Session, date_id: int) -> dict:
     """每種出席方式的名單（含未填寫），讓大家互相確認。"""
-    lists = {"group": [], "self": [], "day_trip": [], "absent": [], "unfilled": []}
-    modes = dict(db.execute(select(Attendance.member_id, Attendance.mode)
-                            .where(Attendance.date_id == date_id)).all())
+    lists = {"group": [], "self": [], "day_trip": [], "absent": [], "unfilled": [], "not_playing": []}
+    rows = {a.member_id: a for a in db.scalars(select(Attendance).where(Attendance.date_id == date_id))}
     for m in db.scalars(select(Member).order_by(Member.name)):
-        lists[modes.get(m.id, "unfilled")].append(m.name)
+        a = rows.get(m.id)
+        lists[a.mode if a else "unfilled"].append(m.name)
+        if a and not a.plays:
+            lists["not_playing"].append(m.name)  # 只住宿、不去比賽
     return lists
 
 

@@ -23,6 +23,7 @@ class MemberLogin(BaseModel):
 class AttendanceEntry(BaseModel):
     date_id: int
     mode: Mode
+    plays: bool = True  # False = 只住宿、不去比賽（僅限一起訂／自己訂）
 
 
 class AttendanceUpdate(BaseModel):
@@ -115,7 +116,7 @@ class LeaveRoom(BaseModel):
 
 
 # ---- 交通 ----
-Leg = Literal["to_venue", "lodging_to_venue", "to_lodging", "to_home"]
+Leg = Literal["origin_to_lodging", "to_venue", "lodging_to_venue", "to_lodging", "to_home"]
 Kind = Literal["minibus", "car", "self", "drive"]
 
 
@@ -137,6 +138,7 @@ class ManagedChoice(BaseModel):
 class TransportSettings(BaseModel):
     origin_name: str = Field(min_length=1, max_length=30)
     transport_locked: bool = False
+    bus_enabled: bool = False
     bus_payer_id: int | None = None
     _c = field_validator("origin_name")(_clean)
 
@@ -144,7 +146,7 @@ class TransportSettings(BaseModel):
 class MinibusUpdate(BaseModel):
     price: int = Field(ge=0, le=200000)
     capacity: int = Field(default=0, ge=0, le=100)  # 0 = 不限人數
-    legs: list[Leg] = Field(default_factory=list, max_length=4)
+    legs: list[Leg] = Field(default_factory=list, max_length=5)
 
 
 class CarCreate(BaseModel):

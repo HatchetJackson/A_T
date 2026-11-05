@@ -227,12 +227,15 @@ function renderDayPanels() {
             el("span", { className: d.lodging ? "night-tag" : "date-sub", text: d.lodging ? "當晚住宿" : "不需住宿" })]));
         const unfilledList = state.members.filter((m) => !(String(d.id) in m.attendance));
         // 出賽球員人數：去掉教練與領隊
-        const going = state.members.filter((m) => ["group", "self", "day_trip"].includes(m.attendance[String(d.id)]));
+        const going = state.members.filter((m) => ["group", "self", "day_trip"].includes(m.attendance[String(d.id)])
+            && !m.not_playing.includes(d.id));  // 只住宿、不去比賽的人不算
         const staffGoing = going.filter((m) => m.role !== "player");
+        const restNames = state.members.filter((m) => m.not_playing.includes(d.id)).map((m) => m.name);
         panel.append(el("p", { className: "player-count" }, [
             "出賽球員 ", el("strong", { text: String(going.length - staffGoing.length) }), " 人",
             el("span", { className: "muted", text: " · 教練/領隊 " + staffGoing.length + " 人" +
-                (staffGoing.length ? "（" + staffGoing.map((m) => m.name).join("、") + "）" : "") })]));
+                (staffGoing.length ? "（" + staffGoing.map((m) => m.name).join("、") + "）" : "") +
+                (restNames.length ? " · 只住宿不比賽：" + restNames.join("、") : "") })]));
         if (!d.lodging) {
             panel.append(el("div", { className: "stats cols-3" }, [
                 stat(c.group + c.self + c.day_trip, "會去", true), stat(c.absent, "沒有去"), stat(c.unfilled, "未填寫")

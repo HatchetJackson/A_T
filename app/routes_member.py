@@ -61,13 +61,15 @@ def member_logout(request: Request):
 
 @router.get("/attendance")
 def my_attendance(member: Member = Depends(current_member), db: Session = Depends(get_db)):
-    mine = {a.date_id: a.mode for a in db.scalars(select(Attendance).where(Attendance.member_id == member.id))}
+    mine = {a.date_id: a for a in db.scalars(select(Attendance).where(Attendance.member_id == member.id))}
     ds = sv.dates(db)
     lodging = sv.lodging_ids(ds)
     return {
         "submitted": member.submitted,
         "phase": sv.settings(db).phase,
-        "dates": [{"id": d.id, "day": d.day.isoformat(), "mode": mine.get(d.id),
+        "dates": [{"id": d.id, "day": d.day.isoformat(),
+                   "mode": mine[d.id].mode if d.id in mine else None,
+                   "plays": mine[d.id].plays if d.id in mine else True,
                    "lodging": d.id in lodging} for d in ds],
     }
 
@@ -81,6 +83,10 @@ def update_attendance(body: AttendanceUpdate, member: Member = Depends(current_m
     all_ids = {d.id for d in ds}
     lodging = sv.lodging_ids(ds)
     sent = {e.date_id: e.mode for e in body.entries}
+    plays = {e.date_id: e.plays for e in body.entries}
+    # 「只住宿、不去比賽」只能搭配一起訂或自己訂
+    if any(not plays[did] and mode not in ("group", "self") for did, mode in sent.items()):
+        raise HTTPException(status_code=422, detail="只有住宿的晚上可以選「只住宿，不去比賽」 / Stay-only requires lodging")
     # 必須每一天都填，且不能有不存在的日期
     if set(sent) != all_ids:
         raise HTTPException(status_code=422, detail="請完成每一個比賽日期的選擇 / Please answer for every date")
@@ -89,7 +95,7 @@ def update_attendance(body: AttendanceUpdate, member: Member = Depends(current_m
         raise HTTPException(status_code=422, detail="不需住宿的日期只能選「會去」或「沒去」 / Days without lodging can only be Attending or Not attending")
     db.execute(delete(Attendance).where(Attendance.member_id == member.id))
     for date_id, mode in sent.items():
-        db.add(Attendance(member_id=member.id, date_id=date_id, mode=mode))
+        db.add(Attendance(member_id=member.id, date_id=date_id, mode=mode, plays=plays[date_id]))
     db.flush()
     sv.remove_assignments_not_group(db, member.id)
     db.flush()

@@ -35,6 +35,7 @@ class AppSettings(Base):
     origin_name: Mapped[str] = mapped_column(String(30), default="學校")
     transport_locked: Mapped[bool] = mapped_column(Boolean, default=False)
     bus_payer_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bus_enabled: Mapped[bool] = mapped_column(Boolean, default=False)  # 這次有沒有訂小巴
 
 
 class CompetitionDate(Base):
@@ -71,6 +72,8 @@ class Attendance(Base):
     member_id: Mapped[int] = mapped_column(ForeignKey("members.id"))
     date_id: Mapped[int] = mapped_column(ForeignKey("competition_dates.id"))
     mode: Mapped[str] = mapped_column(String(16))
+    # 是否參加當天比賽。只有「一起訂／自己訂」可以是 False（只住宿、不去比賽）
+    plays: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
 class RoomType(Base):
@@ -103,7 +106,8 @@ class Assignment(Base):
 
 # ---- 交通 ----
 # 每天最多四段：出發地→場地、住宿處→場地、場地→住宿處、場地→出發地
-LEGS = ("to_venue", "lodging_to_venue", "to_lodging", "to_home")
+# 另有「出發地→住宿處」：當天只住宿、不去比賽的人使用
+LEGS = ("origin_to_lodging", "to_venue", "lodging_to_venue", "to_lodging", "to_home")
 ROLES = ("player", "coach", "leader")
 
 
@@ -170,7 +174,9 @@ _ADDED_COLUMNS = {
         "origin_name": "VARCHAR(30) NOT NULL DEFAULT '學校'",
         "transport_locked": "BOOLEAN NOT NULL DEFAULT FALSE",
         "bus_payer_id": "INTEGER",
+        "bus_enabled": "BOOLEAN NOT NULL DEFAULT FALSE",
     },
+    "attendance": {"plays": "BOOLEAN NOT NULL DEFAULT TRUE"},
     "room_types": {"price": "INTEGER NOT NULL DEFAULT 0"},
     "rooms": {"reserved": "BOOLEAN NOT NULL DEFAULT FALSE"},
 }

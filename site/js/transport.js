@@ -44,6 +44,8 @@ async function loadPersonal() {
             banner: document.getElementById("transportBanner"),
             cost: document.getElementById("tCostBody"),
             dates: document.getElementById("tDates"),
+            drives: document.getElementById("myDrivesBody"),
+            drivesCard: document.getElementById("myDrives"),
             save: (body) => Api.put("api/transport/choice", body),
             reload: loadPersonal,
             managed: false
@@ -67,12 +69,33 @@ function renderPersonal(view, ctx) {
     if (ctx.managed) ctx.banner.append(el("span", { className: "small", text: "你正在代 " + view.member.name + " 修改（不受鎖定限制）。" }));
 
     renderCosts(view, ctx.cost);
+    if (ctx.drives) renderDrives(view, ctx);
     ctx.dates.replaceChildren();
     if (view.dates.length === 0) {
         ctx.dates.append(el("p", { className: "card muted" }, [bi("還沒有設定比賽日期。", "No dates yet.")]));
     }
     const locked = view.locked && !ctx.managed;
     for (const d of view.dates) ctx.dates.append(renderDay(view, d, ctx, locked));
+}
+
+/* 駕駛的開車行程：列出每一段要載的人（駕駛本人當天沒去比賽也會列出） */
+function renderDrives(view, ctx) {
+    ctx.drivesCard.hidden = !view.my_car;
+    ctx.drives.replaceChildren();
+    if (!view.my_car) return;
+    if (!view.my_drives.length) {
+        ctx.drives.append(el("p", { className: "muted small" }, [bi("負責人還沒有設定你的車可以在哪些路段搭乘。", "No legs have been set for your car yet.")]));
+        return;
+    }
+    const ul = el("ul", { className: "cost-list" });
+    for (const t of view.my_drives) {
+        const label = view.labels[t.leg];
+        ul.append(el("li", { className: "drive-row" }, [
+            el("span", null, [formatDay(t.day) + " " + label.zh, el("span", { className: "en", text: label.en })]),
+            el("span", { className: "drive-pax", text: t.passengers.length ? t.passengers.join("、") + "（" + t.passengers.length + "/" + view.my_car.seats + "）" : "尚無乘客 None" })
+        ]));
+    }
+    ctx.drives.append(ul);
 }
 
 function renderCosts(view, box) {
@@ -102,7 +125,11 @@ function renderCosts(view, box) {
                 "Amount changed after payment (paid " + money(c.bus.paid_amount) + ").")]));
         }
     }
-    box.append(bus);
+    // 這次沒有訂小巴時就不顯示小巴費（除非之前已有金額）
+    if (view.bus_enabled || c.bus.total > 0) box.append(bus);
+    if (!view.bus_enabled && !c.car_owe.length && !view.my_car) {
+        box.append(el("p", { className: "muted small" }, [bi("目前沒有交通費用。", "No transport costs yet.")]));
+    }
 
     // 汽車費：我要付給哪位駕駛
     if (c.car_owe.length) {
@@ -132,7 +159,11 @@ function renderCosts(view, box) {
 
 function renderDay(view, d, ctx, locked) {
     const card = el("article", { className: "card date-card" });
-    card.append(el("div", { className: "date-head" }, [el("h2", { className: "date-title", text: formatDay(d.day) })]));
+    card.append(el("div", { className: "date-head" }, [
+        el("h2", { className: "date-title", text: formatDay(d.day) }),
+        el("span", { className: "my-mode is-other" }, ["出賽球員 " + d.players + " 人",
+            el("span", { className: "en", text: d.players + " players" })])
+    ]));
 
     const mine = d.legs.filter((l) => l.needed);
     if (!d.attending) {
@@ -250,6 +281,9 @@ function renderManageSettings() {
     const s = manageData.settings;
     document.getElementById("originName").value = s.origin_name;
     document.getElementById("tLocked").checked = s.transport_locked;
+    document.getElementById("busEnabled").checked = s.bus_enabled;
+    // 沒有訂小巴時，小巴相關區塊都隱藏
+    for (const id of ["busSection", "busPaySection", "busPayerField"]) document.getElementById(id).hidden = !s.bus_enabled;
     const payer = document.getElementById("busPayer");
     payer.replaceChildren(el("option", { value: "", text: "尚未指定" }));
     for (const m of manageData.members.filter((x) => x.is_viewer)) {
@@ -265,6 +299,7 @@ document.getElementById("tSettingsForm").addEventListener("submit", (event) => {
     manageAct(() => Api.put("api/transport/manage/settings", {
         origin_name: origin,
         transport_locked: document.getElementById("tLocked").checked,
+        bus_enabled: document.getElementById("busEnabled").checked,
         bus_payer_id: payer ? Number(payer) : null
     }), "已儲存設定");
 });
@@ -366,7 +401,7 @@ function renderUndecided() {
     for (const d of manageData.dates) {
         if (!d.undecided.length) continue;
         any = true;
-        box.append(el("p", { className: "small" }, [el("strong", { text: formatDay(d.day) + "：" }), d.undecided.join("、")]));
+        box.append(el("p", { className: "small" }, [el("strong", { text: formatDay(d.day) + "（出賽球員 " + d.players + " 人）：" }), d.undecided.join("、")]));
     }
     if (!any) box.append(el("p", { className: "muted small", text: "所有人都選好了。" }));
 }

@@ -39,6 +39,7 @@ def build_view(db: Session, member: Member) -> dict:
     bus_legs, car_legs = tp.availability(db)
     cars = {c.id: c for c in db.scalars(select(Car))}
     my_car = next((c for c in cars.values() if c.driver_id == member.id), None)
+    dates_by_id = {d.id: d.day.isoformat() for d in sv.dates(db)}
 
     # 每段的使用狀況
     used_bus: dict[tuple, list] = {}
@@ -70,14 +71,14 @@ def build_view(db: Session, member: Member) -> dict:
         # 當天沒有去的人名單（含未填寫），方便大家互相確認
         not_going = sorted(names[m] for m, per in req.items() if not per.get(d.id))
         day = {"id": d.id, "day": d.day.isoformat(), "attending": bool(legs_needed),
-               "not_going": not_going, "legs": []}
+               "not_going": not_going, "legs": [], **tp.players_count(db, d.id)}
         for leg in LEGS:
             key = (d.id, leg)
             riders_all = [m for m, per in req.items() if leg in per.get(d.id, [])]
             if leg not in legs_needed and not riders_all:
                 continue
             options = []
-            if key in bus_legs:
+            if s.bus_enabled and key in bus_legs:
                 b = bus_days.get(d.id)
                 used = len(used_bus.get(key, []))
                 riders = bus_riders_day.get(d.id, set())
@@ -123,8 +124,19 @@ def build_view(db: Session, member: Member) -> dict:
            for e in debts if e["debtor_id"] == member.id]
     receive = [{"debtor": names[e["debtor_id"]], "total": e["total"], "rides": e["rides"]}
                for e in debts if e["driver_id"] == member.id]
+    # 駕駛的開車行程：管理員開放的每一段（不論駕駛本人當天有沒有去比賽）
+    my_drives = []
+    if my_car:
+        for (cid, did, leg) in sorted(car_legs, key=lambda x: (dates_by_id[x[1]], LEGS.index(x[2]))):
+            if cid != my_car.id:
+                continue
+            passengers = sorted(names[c.member_id] for c in choices
+                                if c.kind == "car" and c.car_id == cid and c.date_id == did and c.leg == leg)
+            my_drives.append({"day": dates_by_id[did], "leg": leg, "passengers": passengers})
     return {
         "member": {"id": member.id, "name": member.name},
+        "bus_enabled": s.bus_enabled,
+        "my_drives": my_drives,
         "origin": s.origin_name,
         "locked": s.transport_locked,
         "labels": tp.leg_labels(s.origin_name),
@@ -148,6 +160,8 @@ def apply_choice(db: Session, member_id: int, date_id: int, leg: str, kind: str,
     current = db.scalar(select(TransportChoice).where(
         TransportChoice.member_id == member_id, TransportChoice.date_id == date_id, TransportChoice.leg == leg))
     if kind == "minibus":
+        if not sv.settings(db).bus_enabled:
+            raise HTTPException(status_code=422, detail="這次沒有小巴 / No minibus this time")
         if db.scalar(select(MinibusLeg).where(MinibusLeg.date_id == date_id, MinibusLeg.leg == leg)) is None:
             raise HTTPException(status_code=422, detail="這一段沒有小巴 / No minibus for this leg")
         # 鎖住當天的小巴設定，避免同時搶最後名額
@@ -230,7 +244,7 @@ def overview(db: Session = Depends(get_db)):
         b = bus_days.get(d.id)
         undecided = sorted(names[m] for m, per in req.items()
                            for leg in per.get(d.id, []) if (m, d.id, leg) not in chosen)
-        dates.append({"id": d.id, "day": d.day.isoformat(),
+        dates.append({"id": d.id, "day": d.day.isoformat(), **tp.players_count(db, d.id),
                       "minibus": {"price": b.price if b else 0, "capacity": b.capacity if b else 0,
                                   "legs": [leg for leg in LEGS if (d.id, leg) in bus_legs]},
                       "undecided": sorted(set(undecided))})
@@ -250,7 +264,7 @@ def overview(db: Session = Depends(get_db)):
         dv["total"] += e["total"]
     return {
         "settings": {"origin_name": s.origin_name, "transport_locked": s.transport_locked,
-                     "bus_payer_id": s.bus_payer_id},
+                     "bus_payer_id": s.bus_payer_id, "bus_enabled": s.bus_enabled},
         "labels": tp.leg_labels(s.origin_name),
         "legs": list(LEGS),
         "members": [{"id": m.id, "name": m.name, "is_viewer": m.is_viewer, "role": m.role} for m in members],
@@ -293,6 +307,9 @@ def update_settings(body: TransportSettings, db: Session = Depends(get_db)):
         if payer is None or not payer.is_viewer:
             raise HTTPException(status_code=422, detail="代墊人必須是檢視者")
     s.origin_name, s.transport_locked, s.bus_payer_id = body.origin_name, body.transport_locked, body.bus_payer_id
+    s.bus_enabled = body.bus_enabled
+    db.flush()
+    tp.prune(db)  # 關閉小巴後，原本選小巴的人變回未選擇
     db.commit()
     return {"ok": True}
 
