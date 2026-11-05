@@ -26,6 +26,7 @@ def leg_labels(origin: str) -> dict[str, dict]:
         "lodging_to_venue": {"zh": "住宿處 → 比賽場地", "en": "Lodging → Venue"},
         "to_lodging": {"zh": "比賽場地 → 住宿處", "en": "Venue → Lodging"},
         "to_home": {"zh": f"比賽場地 → {origin}", "en": "Venue → Origin"},
+        "lodging_to_origin": {"zh": f"住宿處 → {origin}", "en": "Lodging → Origin"},
     }
 
 
@@ -43,11 +44,12 @@ def required_legs(db: Session) -> dict[int, dict[int, list[str]]]:
         per = {}
         for d in ds:
             mode = att.get((mid, d.id))
-            if mode not in ATTEND_MODES:
-                per[d.id] = []
-                continue
             p = prev[d.id]
             stayed_prev = p is not None and p in lodging and att.get((mid, p)) in STAY_MODES
+            if mode not in ATTEND_MODES:
+                # 前一晚有住、今天沒去比賽：從住宿處直接回出發地
+                per[d.id] = ["lodging_to_origin"] if mode == "absent" and stayed_prev else []
+                continue
             stays = d.id in lodging and mode in STAY_MODES
             if not plays.get((mid, d.id), True):
                 # 只住宿、不去比賽：前一晚沒住的人要從出發地直接到住宿處；已經住著就不需要交通
@@ -58,6 +60,22 @@ def required_legs(db: Session) -> dict[int, dict[int, list[str]]]:
             per[d.id] = [leg for leg in LEGS if leg in legs]  # 依固定順序排列
         out[mid] = per
     return out
+
+
+def not_going_names(db: Session, date_id: int) -> list[str]:
+    """當天沒有去比賽的人（沒去、只住宿、未填寫）。"""
+    rows = {a.member_id: a for a in db.scalars(select(Attendance).where(Attendance.date_id == date_id))}
+    out = []
+    for m in db.scalars(select(Member).order_by(Member.name)):
+        a = rows.get(m.id)
+        if a is None or a.mode not in ATTEND_MODES or not a.plays:
+            out.append(m.name)
+    return out
+
+
+def plays_on(db: Session, member_id: int, date_id: int) -> bool:
+    a = db.scalar(select(Attendance).where(Attendance.member_id == member_id, Attendance.date_id == date_id))
+    return bool(a and a.mode in ATTEND_MODES and a.plays)
 
 
 def players_count(db: Session, date_id: int) -> dict:

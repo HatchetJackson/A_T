@@ -188,3 +188,40 @@ def test_stay_only_bus_toggle_driver_schedule(admin):
     assert v["my_drives"] == [{"day": "2027-06-08", "leg": "to_home", "passengers": ["S_Player"]}]
     assert v["costs"]["receive_total"] == 80
     assert all(not l["needed"] for d in v["dates"] for l in d["legs"])
+
+
+def test_lodging_to_origin_and_shuttle_driver(admin):
+    admin.post("/api/admin/dates", json={"start": "2027-07-05", "end": "2027-07-06"})  # 一、二
+    ov = admin.get("/api/admin/overview").json()
+    ids = {d["day"]: d["id"] for d in ov["dates"]}
+    mon, tue = ids["2027-07-05"], ids["2027-07-06"]
+    made = {c["name"]: c for c in admin.post("/api/admin/members/bulk",
+            json={"names": ["L_Leave", "L_Arrive", "L_Shuttle"]}).json()["created"]}
+    cs = {n: login(c["id"], c["code"]) for n, c in made.items()}
+
+    def put_att(c, rows):
+        entries = [{"date_id": d["id"], "mode": rows.get(d["id"], ("absent", True))[0],
+                    "plays": rows.get(d["id"], ("absent", True))[1]} for d in c.get("/api/attendance").json()["dates"]]
+        assert c.put("/api/attendance", json={"entries": entries}).status_code == 200
+
+    put_att(cs["L_Leave"], {mon: ("group", True)})          # 週一比賽後住，週二不比賽直接回學校
+    put_att(cs["L_Arrive"], {mon: ("group", False), tue: ("day_trip", True)})  # 週一晚上才來住
+    put_att(cs["L_Shuttle"], {})                             # 接送駕駛：本人都沒去比賽
+
+    day = lambda v, did: next(x for x in v["dates"] if x["id"] == did)
+    v = cs["L_Leave"].get("/api/transport").json()
+    assert [l["leg"] for l in day(v, tue)["legs"] if l["needed"]] == ["lodging_to_origin"]
+    assert day(v, tue)["attending"] is False and "L_Leave" in day(v, tue)["not_going"]
+    assert v["labels"]["lodging_to_origin"]["en"] == "Lodging → Origin"
+
+    admin.post("/api/transport/manage/cars", json={"driver_id": made["L_Shuttle"]["id"], "seats": 2, "fare": 50})
+    car = next(c for c in admin.get("/api/transport/manage/overview").json()["cars"] if c["driver"] == "L_Shuttle")
+    admin.put(f"/api/transport/manage/cars/{car['id']}", json={"seats": 2, "fare": 50, "legs": [
+        {"date_id": mon, "leg": "origin_to_lodging"}, {"date_id": tue, "leg": "lodging_to_origin"}]})
+    put = lambda c, d, leg: c.put("/api/transport/choice", json={"date_id": d, "leg": leg, "kind": "car", "car_id": car["id"]}).status_code
+    assert put(cs["L_Arrive"], mon, "origin_to_lodging") == 200
+    assert put(cs["L_Leave"], tue, "lodging_to_origin") == 200
+    v = cs["L_Shuttle"].get("/api/transport").json()
+    assert [(t["leg"], t["passengers"]) for t in v["my_drives"]] == [
+        ("origin_to_lodging", ["L_Arrive"]), ("lodging_to_origin", ["L_Leave"])]
+    assert v["costs"]["receive_total"] == 100

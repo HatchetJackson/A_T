@@ -116,7 +116,7 @@ class LeaveRoom(BaseModel):
 
 
 # ---- 交通 ----
-Leg = Literal["origin_to_lodging", "to_venue", "lodging_to_venue", "to_lodging", "to_home"]
+Leg = Literal["origin_to_lodging", "to_venue", "lodging_to_venue", "to_lodging", "to_home", "lodging_to_origin"]
 Kind = Literal["minibus", "car", "self", "drive"]
 
 
@@ -146,7 +146,7 @@ class TransportSettings(BaseModel):
 class MinibusUpdate(BaseModel):
     price: int = Field(ge=0, le=200000)
     capacity: int = Field(default=0, ge=0, le=100)  # 0 = 不限人數
-    legs: list[Leg] = Field(default_factory=list, max_length=5)
+    legs: list[Leg] = Field(default_factory=list, max_length=6)
 
 
 class CarCreate(BaseModel):

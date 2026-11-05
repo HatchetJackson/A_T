@@ -191,7 +191,10 @@ function renderBoard(board) {
     if (board.dates.length === 0) {
         container.append(el("p", { className: "card muted" }, [bi("還沒有設定比賽日期。", "No dates have been set yet.")]));
     }
-    for (const d of board.dates) container.append(renderDateCard(d, board.phase));
+    // 一次顯示一天，可以左右切換或直接選日期
+    container.append(dayPager(board.dates, (d) => renderDateCard(d, board.phase), {
+        label: (d) => (d.lodging ? "當晚住宿" : "")
+    }));
 
     // 檢視者才顯示付款管理；資料由後端再次確認權限
     const panel = document.getElementById("paymentsPanel");

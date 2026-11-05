@@ -127,3 +127,72 @@ function applyRoomColor(node, color, shade) {
 function typeDot(color) {
     return applyRoomColor(el("span", { className: "type-dot", "aria-hidden": "true" }), color, 3);
 }
+
+/* 比賽日翻頁：一次顯示一天，可按上一天／下一天、用下拉選單跳到某天，手機可左右滑動。
+ * key 不為空時，會記住目前看到哪一天（住宿頁與交通頁共用，換頁時停在同一天）。
+ * 記憶只是方便用，存在 sessionStorage；讀寫失敗（無痕、被封鎖）時就從第一天開始。 */
+const PAGER_KEY = "lodging.selectedDate";
+
+function readSavedDate(key) {
+    if (!key) return null;
+    try { return sessionStorage.getItem(key); } catch { return null; }
+}
+
+function saveDate(key, id) {
+    if (!key) return;
+    try { sessionStorage.setItem(key, String(id)); } catch { /* 忽略 */ }
+}
+
+function dayPager(dates, renderDay, options) {
+    const opts = options || {};
+    const key = opts.key === undefined ? PAGER_KEY : opts.key;
+    const wrap = el("div", { className: "pager" });
+    if (!dates.length) return wrap;
+
+    const saved = opts.current ?? readSavedDate(key);
+    let idx = Math.max(0, dates.findIndex((d) => String(d.id) === String(saved)));
+
+    const prev = el("button", { type: "button", className: "btn btn-ghost pager-btn", "aria-label": "上一天 Previous day" }, ["‹", el("span", { className: "pager-btn-text", text: " 上一天" })]);
+    const next = el("button", { type: "button", className: "btn btn-ghost pager-btn", "aria-label": "下一天 Next day" }, [el("span", { className: "pager-btn-text", text: "下一天 " }), "›"]);
+    const select = el("select", { className: "pager-select", "aria-label": "選擇比賽日期 Choose a date" });
+    dates.forEach((d, i) => {
+        const extra = opts.label ? opts.label(d) : "";
+        select.append(el("option", { value: String(i), text: formatDay(d.day) + (extra ? " · " + extra : "") }));
+    });
+    const counter = el("span", { className: "pager-count", "aria-live": "polite" });
+    const body = el("div", { className: "pager-body" });
+
+    function show(i) {
+        idx = Math.min(Math.max(i, 0), dates.length - 1);
+        select.value = String(idx);
+        prev.disabled = idx === 0;
+        next.disabled = idx === dates.length - 1;
+        counter.textContent = (idx + 1) + " / " + dates.length;
+        saveDate(key, dates[idx].id);
+        if (opts.onChange) opts.onChange(dates[idx]);
+        body.replaceChildren(renderDay(dates[idx]));
+    }
+
+    prev.addEventListener("click", () => show(idx - 1));
+    next.addEventListener("click", () => show(idx + 1));
+    select.addEventListener("change", () => show(Number(select.value)));
+
+    // 手機左右滑動：水平移動夠大、垂直移動不大時才換頁，避免干擾捲動
+    let startX = null, startY = null;
+    body.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) return;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+    }, { passive: true });
+    body.addEventListener("touchend", (e) => {
+        if (startX === null) return;
+        const dx = e.changedTouches[0].clientX - startX;
+        const dy = e.changedTouches[0].clientY - startY;
+        startX = null;
+        if (Math.abs(dx) > 60 && Math.abs(dy) < 40) show(dx < 0 ? idx + 1 : idx - 1);
+    });
+
+    wrap.append(el("div", { className: "pager-nav" }, [prev, el("div", { className: "pager-mid" }, [select, counter]), next]), body);
+    show(idx);
+    return wrap;
+}

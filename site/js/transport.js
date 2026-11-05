@@ -75,7 +75,16 @@ function renderPersonal(view, ctx) {
         ctx.dates.append(el("p", { className: "card muted" }, [bi("還沒有設定比賽日期。", "No dates yet.")]));
     }
     const locked = view.locked && !ctx.managed;
-    for (const d of view.dates) ctx.dates.append(renderDay(view, d, ctx, locked));
+    // 一次顯示一天；代改別人時不記住日期，避免影響自己的頁面
+    ctx.dates.append(dayPager(view.dates, (d) => renderDay(view, d, ctx, locked), {
+        key: ctx.managed ? null : undefined,
+        current: ctx.managed ? ctx.currentDate : undefined,
+        onChange: ctx.managed ? (d) => { ctx.currentDate = d.id; } : undefined,
+        label: (d) => {
+            const open = d.legs.filter((l) => l.needed && !l.choice).length;
+            return open ? open + " 段未選" : (d.needs_transport ? "已選好" : "");
+        }
+    }));
 }
 
 /* 駕駛的開車行程：列出每一段要載的人（駕駛本人當天沒去比賽也會列出） */
@@ -166,8 +175,10 @@ function renderDay(view, d, ctx, locked) {
     ]));
 
     const mine = d.legs.filter((l) => l.needed);
-    if (!d.attending) {
+    if (!d.attending && !d.needs_transport) {
         card.append(el("p", { className: "notice" }, [bi("你當天沒有去比賽，不需要交通。", "You are not attending this day.")]));
+    } else if (!d.attending) {
+        card.append(el("p", { className: "notice" }, [bi("你當天沒有比賽，但需要以下交通。", "You are not competing, but you need this transport.")]));
     }
     for (const leg of mine) card.append(renderLeg(view, d, leg, ctx, locked));
 
@@ -419,6 +430,8 @@ document.getElementById("actAs").addEventListener("change", (e) => {
     if (id) loadActAs(id); else document.getElementById("actAsBody").replaceChildren();
 });
 
+let actAsDate = null;  // 代改時目前看的日期
+
 async function loadActAs(memberId) {
     const body = document.getElementById("actAsBody");
     let view;
@@ -435,7 +448,9 @@ async function loadActAs(memberId) {
     renderPersonal(view, {
         banner, cost, dates, managed: true,
         save: (b) => Api.put("api/transport/manage/choice", { member_id: memberId, ...b }),
-        reload: async () => { await loadManage(); if (session.member) await loadPersonal(); }
+        reload: async () => { await loadManage(); if (session.member) await loadPersonal(); },
+        set currentDate(v) { actAsDate = v; },
+        get currentDate() { return actAsDate; }
     });
 }
 

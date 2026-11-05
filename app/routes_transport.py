@@ -69,8 +69,9 @@ def build_view(db: Session, member: Member) -> dict:
     for d in sv.dates(db):
         legs_needed = mine_req.get(d.id, [])
         # 當天沒有去的人名單（含未填寫），方便大家互相確認
-        not_going = sorted(names[m] for m, per in req.items() if not per.get(d.id))
-        day = {"id": d.id, "day": d.day.isoformat(), "attending": bool(legs_needed),
+        not_going = tp.not_going_names(db, d.id)
+        day = {"id": d.id, "day": d.day.isoformat(), "attending": tp.plays_on(db, member.id, d.id),
+               "needs_transport": bool(legs_needed),
                "not_going": not_going, "legs": [], **tp.players_count(db, d.id)}
         for leg in LEGS:
             key = (d.id, leg)

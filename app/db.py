@@ -106,8 +106,9 @@ class Assignment(Base):
 
 # ---- 交通 ----
 # 每天最多四段：出發地→場地、住宿處→場地、場地→住宿處、場地→出發地
-# 另有「出發地→住宿處」：當天只住宿、不去比賽的人使用
-LEGS = ("origin_to_lodging", "to_venue", "lodging_to_venue", "to_lodging", "to_home")
+# 另有兩段給「當天不去比賽」但需要往返住宿處的人：
+#   出發地→住宿處（當晚只住宿）、住宿處→出發地（前一晚有住、當天沒去比賽）
+LEGS = ("origin_to_lodging", "to_venue", "lodging_to_venue", "to_lodging", "to_home", "lodging_to_origin")
 ROLES = ("player", "coach", "leader")
 
 
