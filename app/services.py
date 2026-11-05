@@ -43,6 +43,9 @@ def mode_of(db: Session, member_id: int, date_id: int) -> str:
 
 def rooms_with_occupants(db: Session, date_id: int) -> list[dict]:
     types = {t.id: t for t in db.scalars(select(RoomType))}
+    # 顏色：房型依建立順序取色相；同房型的第幾間決定深淺（兩個頁面共用同一套規則）
+    color_of = {tid: i for i, tid in enumerate(sorted(types))}
+    shade_count: dict[int, int] = {}
     rooms = db.scalars(select(Room).where(Room.date_id == date_id).order_by(Room.room_type_id, Room.id))
     rows = db.execute(
         select(Assignment.id, Assignment.room_id, Member.id, Member.name)
@@ -57,7 +60,10 @@ def rooms_with_occupants(db: Session, date_id: int) -> list[dict]:
     for r in rooms:
         t = types[r.room_type_id]
         people = occ.get(r.id, [])
+        shade = shade_count.get(t.id, 0)
+        shade_count[t.id] = shade + 1
         out.append({"id": r.id, "label": r.label, "type": t.name, "capacity": t.capacity,
+                    "type_id": t.id, "color": color_of[t.id], "shade": shade,
                     "reserved": r.reserved,
                     "price": t.price, "occupants": people,
                     "share_now": share_of(t.price, len(people)),

@@ -20,7 +20,17 @@ function renderPayments(container, data) {
         el("div", null, [bi("未付人數", "Unpaid", "pay-k"), el("strong", { text: String(unpaid) })])
     ]);
 
-    const filter = el("label", { className: "pay-filter" }, [
+    const now = new Date();
+    const stamp = now.getFullYear() + "/" + (now.getMonth() + 1) + "/" + now.getDate() + " "
+        + String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+    const printHead = el("div", { className: "print-only print-head" }, [
+        el("h2", { text: "住宿費付款明細 Lodging payments" }),
+        el("p", { text: "產生時間 Generated: " + stamp })
+    ]);
+    const pdfBtn = el("button", { type: "button", className: "btn btn-ghost btn-sm no-print", text: "下載 PDF Download PDF" });
+    pdfBtn.addEventListener("click", () => printSection(container));
+
+    const filter = el("label", { className: "pay-filter no-print" }, [
         el("input", { type: "checkbox", id: "payOnlyDue" }), " 只顯示需付款的人 Only people who owe"
     ]);
 
@@ -53,9 +63,10 @@ function renderPayments(container, data) {
                     el("td", { className: "num", text: money(r.total) }), el("td", null, [status])]));
                 continue;
             }
+            if (!r.paid) status.append(el("span", { className: "print-only", text: "未付 Unpaid" }));
             const btn = el("button", {
                 type: "button",
-                className: "btn btn-sm " + (r.paid && !r.changed ? "btn-ghost" : "btn-primary"),
+                className: "no-print btn btn-sm " + (r.paid && !r.changed ? "btn-ghost" : "btn-primary"),
                 text: r.paid ? (r.changed ? "以新金額標記 Re-mark" : "取消 Undo") : "標記已付 Mark paid"
             });
             btn.addEventListener("click", async () => {
@@ -80,5 +91,20 @@ function renderPayments(container, data) {
 
     filter.querySelector("input").addEventListener("change", draw);
     draw();
-    container.replaceChildren(summary, filter, el("div", { className: "table-wrap" }, [table]));
+    container.replaceChildren(printHead, el("div", { className: "pay-tools no-print" }, [filter, pdfBtn]),
+        summary, el("div", { className: "table-wrap" }, [table]));
+}
+
+/* 只列印付款區塊：瀏覽器的列印視窗選「另存為 PDF」即可下載 */
+function printSection(container) {
+    const target = container.closest("section") || container;
+    target.classList.add("print-target");
+    document.body.classList.add("printing-section");
+    const cleanup = () => {
+        target.classList.remove("print-target");
+        document.body.classList.remove("printing-section");
+        window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    window.print();
 }

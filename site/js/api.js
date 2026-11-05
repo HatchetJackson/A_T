@@ -109,3 +109,21 @@ function showToast(message) {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { toast.hidden = true; }, 2800);
 }
+
+/* 房型顏色：不同房型不同色相，同房型的第幾間由淺到深。
+ * 用 CSSOM（style.setProperty）設定 CSS 變數，符合 CSP（不使用 inline style 屬性）。 */
+const ROOM_HUES = [18, 205, 150, 275, 42, 335, 185, 95];
+
+function applyRoomColor(node, color, shade) {
+    const hue = ROOM_HUES[(color || 0) % ROOM_HUES.length];
+    const step = Math.min(shade || 0, 5);
+    node.classList.add("has-color");
+    node.style.setProperty("--rh", String(hue));
+    node.style.setProperty("--rl", (95 - step * 4.5) + "%");
+    node.style.setProperty("--rb", (66 - step * 5) + "%");
+    return node;
+}
+
+function typeDot(color) {
+    return applyRoomColor(el("span", { className: "type-dot", "aria-hidden": "true" }), color, 3);
+}

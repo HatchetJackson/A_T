@@ -26,6 +26,7 @@ def overview(db: Session = Depends(get_db)):
         att.setdefault(a.member_id, {})[a.date_id] = a.mode
     ds = sv.dates(db)
     lodging = sv.lodging_ids(ds)
+    type_ids = sorted(db.scalars(select(RoomType.id)))
     return {
         "settings": {"phase": s.phase, "hotel_name": s.hotel_name,
                      "hotel_address": s.hotel_address, "hotel_phone": s.hotel_phone},
@@ -34,7 +35,8 @@ def overview(db: Session = Depends(get_db)):
                    "rooms": sv.rooms_with_occupants(db, d.id)} for d in ds],
         "members": [{"id": m.id, "name": m.name, "submitted": m.submitted, "is_viewer": m.is_viewer,
                      "attendance": att.get(m.id, {})} for m in members],
-        "room_types": [{"id": t.id, "name": t.name, "capacity": t.capacity, "price": t.price}
+        "room_types": [{"id": t.id, "name": t.name, "capacity": t.capacity, "price": t.price,
+                        "color": type_ids.index(t.id)}
                        for t in db.scalars(select(RoomType).order_by(RoomType.capacity))],
     }
 

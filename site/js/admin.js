@@ -168,7 +168,7 @@ function renderTypes() {
         const price = el("input", { type: "number", min: 0, max: 100000, step: 1, value: String(t.price), className: "price-input",
             "aria-label": t.name + " 每晚房價" });
         tbody.append(el("tr", null, [
-            el("td", { text: t.name }),
+            el("td", null, [typeDot(t.color), t.name]),
             el("td", { text: t.capacity + " 人" }),
             el("td", null, [price]),
             el("td", { className: "actions" }, [
@@ -302,7 +302,7 @@ function renderAdminRoom(room, d, list, groupMembers) {
 
     const box = el("div", { className: "room" + (room.reserved ? " is-reserved" : "") }, [
         el("div", { className: "room-head" }, [
-            el("span", { className: "room-label" }, [room.label, room.reserved ? el("span", { className: "lock-tag", text: "保留" }) : null]),
+            el("span", { className: "room-label" }, [typeDot(room.color), room.label, room.reserved ? el("span", { className: "lock-tag", text: "保留" }) : null]),
             el("span", { className: "room-cap", text: room.occupants.length + " / " + room.capacity })]),
         list,
         el("label", { className: "toggle" }, [reserveBox, " 保留（其他人不能自行選入或離開）"]),
@@ -314,6 +314,7 @@ function renderAdminRoom(room, d, list, groupMembers) {
                     act(() => Api.del("api/admin/rooms/" + room.id), "已刪除房間");
             } })
     ]);
+    applyRoomColor(box, room.color, room.shade);
     if (full) box.querySelector(".assign-row").append(el("span", { className: "muted small", text: "已滿" }));
     return box;
 }

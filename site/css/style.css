@@ -253,3 +253,45 @@ button.stat.is-active { border-color: var(--brand); background: var(--surface); 
 .lock-tag { margin-left: .4rem; font-size: .72rem; font-weight: 700; padding: .05rem .45rem; border-radius: 999px; background: var(--accent); color: #fff; vertical-align: middle; }
 .assign-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .assign-row select { flex: 1 1 120px; width: auto; min-height: 36px; padding: .3rem .5rem; }
+
+/* ---- 房型顏色（色相與深淺由 JS 以 CSS 變數設定）---- */
+.room.has-color { background: hsl(var(--rh) 80% var(--rl)); border-color: hsl(var(--rh) 45% var(--rb)); }
+.room.has-color .beds li { background: rgb(255 255 255 / .7); }
+.room.has-color .beds li.is-empty { background: transparent; border-color: hsl(var(--rh) 40% 72%); }
+.room.has-color .beds li.is-me { background: var(--brand-soft); }
+.room.has-color .room-price { background: rgb(255 255 255 / .6); }
+.room.has-color.is-mine { border: 3px solid var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.room.has-color.is-reserved { border-style: dashed; border-width: 2px; }
+.room.has-color.is-reserved.is-mine { border-style: solid; border-width: 3px; }
+.type-dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin-right: .4rem;
+  background: hsl(var(--rh) 60% 55%); vertical-align: baseline; }
+.type-dot.has-color { background: hsl(var(--rh) 60% 55%); border: none; }
+
+/* ---- 付款管理工具列與列印 ---- */
+.pay-tools { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.pay-tools .pay-filter { margin: 0; }
+.print-only { display: none; }
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { background: #fff; }
+  /* 只留下要列印的區塊：其他同層區塊全部隱藏，避免空白頁 */
+  body.printing-section :is(.container, #adminPanel) > :not(.print-target):not(:has(.print-target)) { display: none !important; }
+  body.printing-section .container { padding: 0; max-width: none; }
+  body.printing-section .print-target { border: none; box-shadow: none; padding: 0; }
+  .topbar, .toast { display: none !important; }
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+  .pay-status .print-only { display: inline !important; }
+  .print-head h2 { font-size: 16pt; margin: 0 0 2mm; }
+  .print-head p { font-size: 9pt; color: #555; margin: 0 0 4mm; }
+  .print-target > h2, .print-target > p { display: none; }
+  .table-wrap { overflow: visible; }
+  .pay-table { font-size: 10pt; }
+  .pay-table th, .pay-table td { border-bottom: 1px solid #ccc; padding: 4px 6px; }
+  .pay-table th:nth-child(2), .pay-table td:nth-child(2) { display: table-cell !important; }
+  .pay-table tr.is-paid td { background: none; }
+  .tag-paid, .tag-warn { padding: 0; background: none !important; }
+  .pay-summary > div { border: 1px solid #ccc; background: none; }
+  .pay-table tr { break-inside: avoid; }
+}

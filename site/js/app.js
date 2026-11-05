@@ -341,8 +341,9 @@ function renderRoom(room, d, phase) {
     const myRoom = d.rooms.find((r) => r.id === d.my_room_id);
     const lockedIn = Boolean(myRoom && myRoom.reserved);
     const box = el("div", { className: "room" + (mine ? " is-mine" : "") + (full ? " is-full" : "") + (room.reserved ? " is-reserved" : "") });
+    applyRoomColor(box, room.color, room.shade);
     box.append(el("div", { className: "room-head" }, [
-        el("span", { className: "room-label" }, [room.label,
+        el("span", { className: "room-label" }, [typeDot(room.color), room.label,
             room.reserved ? el("span", { className: "lock-tag", text: "保留 Reserved" }) : null]),
         el("span", { className: "room-cap", text: room.occupants.length + " / " + room.capacity })
     ]));
