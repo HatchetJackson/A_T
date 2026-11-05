@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>比賽交通登記 Transport</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/api.js" defer></script>
+  <script src="js/payments.js" defer></script>
+  <script src="js/transport.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand">比賽交通登記 <span class="brand-en">Transport</span></h1>
+      <div class="me" id="meBox" hidden>
+        <span class="me-name" id="meName"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">登出 Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="main" hidden>
+    <nav class="page-tabs" aria-label="頁面 Pages">
+      <a href="./">住宿 <span class="en-inline">Lodging</span></a>
+      <a href="transport.html" aria-current="page">交通 <span class="en-inline">Transport</span></a>
+    </nav>
+
+    <div id="personal" hidden>
+      <section class="phase-banner" id="transportBanner" aria-live="polite"></section>
+
+      <section class="card cost-card" aria-labelledby="tCostTitle">
+        <h2 class="section-label" id="tCostTitle">我的交通費 My transport cost</h2>
+        <div id="tCostBody"></div>
+      </section>
+
+      <section aria-label="每日交通 Daily transport">
+        <div class="dates" id="tDates"></div>
+      </section>
+    </div>
+
+    <div id="managePanel" hidden>
+      <h2 class="manage-title">交通管理 <span class="en-inline">Transport management</span></h2>
+      <p class="muted small">只有管理員和檢視者看得到以下區塊。</p>
+
+      <section class="card">
+        <h2>基本設定</h2>
+        <form id="tSettingsForm" class="stack" novalidate>
+          <label class="field"><span>出發地名稱（第一天出發、最後一天返回的地方）</span>
+            <input id="originName" maxlength="30" required></label>
+          <label class="field"><span>小巴費代墊人（必須是檢視者）</span>
+            <select id="busPayer"></select></label>
+          <label class="toggle"><input type="checkbox" id="tLocked"> 鎖定交通（成員不能再修改，管理員與檢視者仍可代改）</label>
+          <button type="submit" class="btn btn-primary">儲存設定</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>小巴</h2>
+        <p class="muted small">每天一個價格，由當天搭小巴的人平均分攤（同一天搭幾段都只算一次）。勾選當天有開的路段；人數上限填 0 代表不限。</p>
+        <div id="busTable"></div>
+      </section>
+
+      <section class="card">
+        <h2>駕駛與車輛</h2>
+        <form id="carForm" class="inline-form" novalidate>
+          <select id="carDriver" aria-label="駕駛"></select>
+          <input id="carSeats" type="number" min="1" max="12" placeholder="可載乘客數" aria-label="可載乘客數">
+          <input id="carFare" type="number" min="0" max="10000" placeholder="每趟每人車資" aria-label="每趟每人車資">
+          <button type="submit" class="btn btn-primary">新增駕駛</button>
+        </form>
+        <p class="muted small">新增後，請在下方勾選這台車在哪天的哪一段可以搭乘。駕駛本人在這些路段可以選「自己開車」。</p>
+        <div id="carList"></div>
+      </section>
+
+      <section class="card">
+        <h2>尚未選擇交通</h2>
+        <div id="undecided"></div>
+      </section>
+
+      <section class="card">
+        <h2>代成員修改交通</h2>
+        <label class="field"><span>選擇成員</span><select id="actAs"></select></label>
+        <div id="actAsBody"></div>
+      </section>
+
+      <section class="card">
+        <h2>小巴費付款管理 <span class="en-inline">Minibus payments</span></h2>
+        <div id="busPayments"></div>
+      </section>
+
+      <section class="card">
+        <h2>汽車費總覽 <span class="en-inline">Car fares</span></h2>
+        <p class="muted small">汽車費由乘客直接付給駕駛，這裡只列出金額，不追蹤付款。</p>
+        <div id="carDebts"></div>
+      </section>
+    </div>
+  </main>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+</body>
+</html>

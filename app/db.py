@@ -31,6 +31,10 @@ class AppSettings(Base):
     hotel_name: Mapped[str] = mapped_column(String(100), default="")
     hotel_address: Mapped[str] = mapped_column(String(200), default="")
     hotel_phone: Mapped[str] = mapped_column(String(30), default="")
+    # 交通：出發地名稱（第一天出發、最後一天返回的地方）、是否鎖定、小巴代墊人
+    origin_name: Mapped[str] = mapped_column(String(30), default="學校")
+    transport_locked: Mapped[bool] = mapped_column(Boolean, default=False)
+    bus_payer_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class CompetitionDate(Base):
@@ -53,6 +57,11 @@ class Member(Base):
     paid: Mapped[bool] = mapped_column(Boolean, default=False)
     # 標記已付款當下的金額；之後金額若變動，畫面會提醒
     paid_amount: Mapped[int] = mapped_column(Integer, default=0)
+    # 身分：player 球員、coach 教練、leader 領隊（後兩者權限同成員，但不計入球員人數）
+    role: Mapped[str] = mapped_column(String(16), default="player")
+    # 小巴費付款狀態（與住宿費分開管理）
+    bus_paid: Mapped[bool] = mapped_column(Boolean, default=False)
+    bus_paid_amount: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class Attendance(Base):
@@ -92,6 +101,60 @@ class Assignment(Base):
     date_id: Mapped[int] = mapped_column(ForeignKey("competition_dates.id"))
 
 
+# ---- 交通 ----
+# 每天最多四段：出發地→場地、住宿處→場地、場地→住宿處、場地→出發地
+LEGS = ("to_venue", "lodging_to_venue", "to_lodging", "to_home")
+ROLES = ("player", "coach", "leader")
+
+
+class MinibusDay(Base):
+    """某一天的小巴：一天一個價格，由當天所有搭乘者平均分攤。capacity 0 表示不限。"""
+    __tablename__ = "minibus_days"
+    date_id: Mapped[int] = mapped_column(ForeignKey("competition_dates.id"), primary_key=True)
+    price: Mapped[int] = mapped_column(Integer, default=0)
+    capacity: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class MinibusLeg(Base):
+    """小巴在某天的哪幾段有開。"""
+    __tablename__ = "minibus_legs"
+    __table_args__ = (UniqueConstraint("date_id", "leg"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    date_id: Mapped[int] = mapped_column(ForeignKey("competition_dates.id"))
+    leg: Mapped[str] = mapped_column(String(20))
+
+
+class Car(Base):
+    """成員自己開的車：可載乘客數、每位乘客每趟固定車資（付給駕駛）。"""
+    __tablename__ = "cars"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    driver_id: Mapped[int] = mapped_column(ForeignKey("members.id"), unique=True)
+    seats: Mapped[int] = mapped_column(Integer)
+    fare: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class CarLeg(Base):
+    """這台車在哪天的哪一段可以搭。"""
+    __tablename__ = "car_legs"
+    __table_args__ = (UniqueConstraint("car_id", "date_id", "leg"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    car_id: Mapped[int] = mapped_column(ForeignKey("cars.id"))
+    date_id: Mapped[int] = mapped_column(ForeignKey("competition_dates.id"))
+    leg: Mapped[str] = mapped_column(String(20))
+
+
+class TransportChoice(Base):
+    """某人某天某一段的交通方式：minibus 小巴、car 搭車、self 自行前往、drive 自己開車。"""
+    __tablename__ = "transport_choices"
+    __table_args__ = (UniqueConstraint("member_id", "date_id", "leg"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    member_id: Mapped[int] = mapped_column(ForeignKey("members.id"))
+    date_id: Mapped[int] = mapped_column(ForeignKey("competition_dates.id"))
+    leg: Mapped[str] = mapped_column(String(20))
+    kind: Mapped[str] = mapped_column(String(10))
+    car_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 # 既有資料表要補的欄位：create_all 只會建立新資料表，不會替舊資料表加欄位，
 # 所以在這裡用 ALTER TABLE 補上，原有資料不受影響。
 _ADDED_COLUMNS = {
@@ -99,6 +162,14 @@ _ADDED_COLUMNS = {
         "is_viewer": "BOOLEAN NOT NULL DEFAULT FALSE",
         "paid": "BOOLEAN NOT NULL DEFAULT FALSE",
         "paid_amount": "INTEGER NOT NULL DEFAULT 0",
+        "role": "VARCHAR(16) NOT NULL DEFAULT 'player'",
+        "bus_paid": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "bus_paid_amount": "INTEGER NOT NULL DEFAULT 0",
+    },
+    "app_settings": {
+        "origin_name": "VARCHAR(30) NOT NULL DEFAULT '學校'",
+        "transport_locked": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "bus_payer_id": "INTEGER",
     },
     "room_types": {"price": "INTEGER NOT NULL DEFAULT 0"},
     "rooms": {"reserved": "BOOLEAN NOT NULL DEFAULT FALSE"},

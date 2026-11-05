@@ -112,3 +112,61 @@ class RoomsCreate(BaseModel):
 
 class LeaveRoom(BaseModel):
     date_id: int
+
+
+# ---- 交通 ----
+Leg = Literal["to_venue", "lodging_to_venue", "to_lodging", "to_home"]
+Kind = Literal["minibus", "car", "self", "drive"]
+
+
+class TransportChoiceIn(BaseModel):
+    date_id: int
+    leg: Leg
+    kind: Kind
+    car_id: int | None = None
+
+
+class ManagedChoice(BaseModel):
+    member_id: int
+    date_id: int
+    leg: Leg
+    kind: Kind | None = None  # None 代表清除這一段的選擇
+    car_id: int | None = None
+
+
+class TransportSettings(BaseModel):
+    origin_name: str = Field(min_length=1, max_length=30)
+    transport_locked: bool = False
+    bus_payer_id: int | None = None
+    _c = field_validator("origin_name")(_clean)
+
+
+class MinibusUpdate(BaseModel):
+    price: int = Field(ge=0, le=200000)
+    capacity: int = Field(default=0, ge=0, le=100)  # 0 = 不限人數
+    legs: list[Leg] = Field(default_factory=list, max_length=4)
+
+
+class CarCreate(BaseModel):
+    driver_id: int
+    seats: int = Field(ge=1, le=12)
+    fare: int = Field(default=0, ge=0, le=10000)
+
+
+class CarLegIn(BaseModel):
+    date_id: int
+    leg: Leg
+
+
+class CarUpdate(BaseModel):
+    seats: int = Field(ge=1, le=12)
+    fare: int = Field(ge=0, le=10000)
+    legs: list[CarLegIn] = Field(default_factory=list, max_length=400)
+
+
+class BusPaidUpdate(BaseModel):
+    paid: bool
+
+
+class RoleUpdate(BaseModel):
+    role: Literal["player", "coach", "leader"]

@@ -295,3 +295,40 @@ button.stat.is-active { border-color: var(--brand); background: var(--surface); 
   .pay-summary > div { border: 1px solid #ccc; background: none; }
   .pay-table tr { break-inside: avoid; }
 }
+
+/* ---- 頁面切換（住宿／交通）---- */
+.page-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 14px; padding: 5px; }
+.page-tabs a { text-align: center; padding: .6rem .5rem; border-radius: 10px; text-decoration: none; color: var(--muted); font-weight: 700; }
+.page-tabs a[aria-current="page"] { background: var(--brand); color: var(--brand-ink); }
+.page-tabs a:not([aria-current]):hover { background: var(--brand-soft); color: var(--brand); }
+
+/* ---- 球員人數與身分 ---- */
+.player-count { font-size: .9rem; margin: 6px 0 0; }
+.staff-tag { margin-left: .3rem; font-size: .7rem; padding: .05rem .4rem; border-radius: 999px; background: var(--warn-soft); color: var(--warn-ink); }
+.role-select { min-height: 34px; padding: .2rem .4rem; width: auto; }
+
+/* ---- 交通 ---- */
+.t-leg { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
+.t-leg.is-undecided { border-color: var(--brand); border-style: dashed; }
+.t-leg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
+.t-leg-title { font-size: 1rem; margin: 0; }
+.t-options { display: grid; gap: 6px; }
+.t-option { display: flex; align-items: flex-start; gap: .5rem; padding: .55rem .65rem; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.t-option input { width: auto; min-height: 0; margin-top: .3rem; accent-color: var(--brand); }
+.t-option.is-selected { border-color: var(--brand); background: var(--brand-soft); }
+.t-option:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+.t-meta { display: block; font-size: .8rem; color: var(--muted); }
+.t-full { color: var(--danger); font-weight: 700; }
+.t-summary { list-style: none; margin: 0; padding: 8px 10px; background: var(--bg); border-radius: 10px; display: grid; gap: 4px; font-size: .85rem; }
+.t-more summary { cursor: pointer; font-weight: 600; font-size: .9rem; color: var(--muted); }
+.t-more[open] { display: grid; gap: 8px; }
+.t-cost-block { display: grid; gap: 6px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px dashed var(--line); }
+.t-cost-block:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+.t-cost-k { font-weight: 700; }
+.manage-title { margin: 8px 0 0; }
+.car-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 10px; display: grid; gap: 8px; }
+.t-grid td.center { text-align: center; }
+.t-grid input[type=checkbox] { width: auto; min-height: 0; accent-color: var(--brand); }
+#managePanel { display: grid; gap: 16px; }
+#personal { display: grid; gap: 16px; }

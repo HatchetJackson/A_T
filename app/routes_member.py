@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import services as sv
+from . import transport as tp
 from .db import Assignment, Attendance, Member, Room, RoomType, get_db
 from .schemas import AttendanceUpdate, LeaveRoom, MemberLogin
 from .security import (check_csrf, client_ip, current_member, ensure_csrf,
@@ -91,6 +92,8 @@ def update_attendance(body: AttendanceUpdate, member: Member = Depends(current_m
         db.add(Attendance(member_id=member.id, date_id=date_id, mode=mode))
     db.flush()
     sv.remove_assignments_not_group(db, member.id)
+    db.flush()
+    tp.prune(db)  # 出席變動後，不再需要的交通段自動清除
     member.submitted = True
     db.commit()
     return {"ok": True}
@@ -124,8 +127,9 @@ def board(member: Member = Depends(current_member), db: Session = Depends(get_db
     mine = sv.member_costs(db).get(member.id, {"total": 0, "nights": []})
     cost = {**mine, "paid": member.paid, "paid_amount": member.paid_amount,
             "changed": member.paid and member.paid_amount != mine["total"]}
+    staff = list(db.scalars(select(Member.name).where(Member.role != "player")))
     return {"phase": s.phase, "hotel": hotel, "dates": out, "my_cost": cost,
-            "is_viewer": member.is_viewer}
+            "is_viewer": member.is_viewer, "staff": staff}
 
 
 @router.post("/rooms/{room_id}/join")

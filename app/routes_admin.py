@@ -7,11 +7,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import services as sv
-from .db import (Assignment, Attendance, CompetitionDate, Member, Room,
-                 RoomType, get_db)
+from . import transport as tp
+from .db import (Assignment, Attendance, Car, CarLeg, CompetitionDate, Member,
+                 MinibusDay, MinibusLeg, Room, RoomType, TransportChoice, get_db)
 from .schemas import (DateRangeCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
                       RoomTypeCreate, RoomTypePrice, SettingsUpdate, ViewerUpdate,
-                      AssignMember, ReserveRoom)
+                      AssignMember, ReserveRoom, RoleUpdate)
 from .security import current_admin, generate_code, hash_code
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(current_admin)])
@@ -34,6 +35,7 @@ def overview(db: Session = Depends(get_db)):
                    "counts": sv.date_counts(db, d.id, len(members)),
                    "rooms": sv.rooms_with_occupants(db, d.id)} for d in ds],
         "members": [{"id": m.id, "name": m.name, "submitted": m.submitted, "is_viewer": m.is_viewer,
+                     "role": m.role,
                      "attendance": att.get(m.id, {})} for m in members],
         "room_types": [{"id": t.id, "name": t.name, "capacity": t.capacity, "price": t.price,
                         "color": type_ids.index(t.id)}
@@ -66,6 +68,8 @@ def add_dates(body: DateRangeCreate, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="這些日期都已存在")
     # 新增日期後，所有人都必須重新填寫（不能 skip）
     db.execute(update(Member).values(submitted=False))
+    db.flush()
+    tp.prune(db)
     db.commit()
     return {"added": added}
 
@@ -76,10 +80,16 @@ def delete_date(date_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="找不到日期")
     db.execute(delete(Assignment).where(Assignment.date_id == date_id))
     db.execute(delete(Room).where(Room.date_id == date_id))
+    db.execute(delete(TransportChoice).where(TransportChoice.date_id == date_id))
+    db.execute(delete(CarLeg).where(CarLeg.date_id == date_id))
+    db.execute(delete(MinibusLeg).where(MinibusLeg.date_id == date_id))
+    db.execute(delete(MinibusDay).where(MinibusDay.date_id == date_id))
     db.execute(delete(Attendance).where(Attendance.date_id == date_id))
     db.execute(delete(CompetitionDate).where(CompetitionDate.id == date_id))
     db.flush()
     sv.normalize_after_date_change(db)
+    db.flush()
+    tp.prune(db)
     db.commit()
     return {"ok": True}
 
@@ -134,6 +144,15 @@ def reset_code(member_id: int, db: Session = Depends(get_db)):
 def delete_member(member_id: int, db: Session = Depends(get_db)):
     db.execute(delete(Assignment).where(Assignment.member_id == member_id))
     db.execute(delete(Attendance).where(Attendance.member_id == member_id))
+    db.execute(delete(TransportChoice).where(TransportChoice.member_id == member_id))
+    car_ids = list(db.scalars(select(Car.id).where(Car.driver_id == member_id)))
+    if car_ids:
+        db.execute(delete(TransportChoice).where(TransportChoice.car_id.in_(car_ids)))
+        db.execute(delete(CarLeg).where(CarLeg.car_id.in_(car_ids)))
+        db.execute(delete(Car).where(Car.id.in_(car_ids)))
+    settings_row = sv.settings(db)
+    if settings_row.bus_payer_id == member_id:
+        settings_row.bus_payer_id = None
     db.execute(delete(Member).where(Member.id == member_id))
     db.commit()
     return {"ok": True}
@@ -161,12 +180,25 @@ def update_room_price(type_id: int, body: RoomTypePrice, db: Session = Depends(g
     return {"ok": True}
 
 
+@router.post("/members/{member_id}/role")
+def set_role(member_id: int, body: RoleUpdate, db: Session = Depends(get_db)):
+    m = db.get(Member, member_id)
+    if m is None:
+        raise HTTPException(status_code=404, detail="找不到成員")
+    m.role = body.role
+    db.commit()
+    return {"ok": True}
+
+
 @router.post("/members/{member_id}/viewer")
 def set_viewer(member_id: int, body: ViewerUpdate, db: Session = Depends(get_db)):
     m = db.get(Member, member_id)
     if m is None:
         raise HTTPException(status_code=404, detail="找不到成員")
     m.is_viewer = body.is_viewer
+    st = sv.settings(db)
+    if not body.is_viewer and st.bus_payer_id == m.id:
+        st.bus_payer_id = None  # 小巴代墊人必須是檢視者
     db.commit()
     return {"ok": True}
 

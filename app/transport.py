@@ -1,0 +1,129 @@
+"""交通的商業規則：依出席資料算出每個人每天需要哪幾段交通、可選的方式、費用。
+
+四段交通（每人每天依出席自動決定需要哪幾段）：
+- to_venue          出發地 → 場地：當天有去，且前一晚沒有住宿
+- lodging_to_venue  住宿處 → 場地：當天有去，且前一晚有住宿（一起訂或自己訂）
+- to_lodging        場地 → 住宿處：當晚有住宿
+- to_home           場地 → 出發地：當天有去，且當晚沒有住宿
+"""
+from datetime import timedelta
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from . import services as sv
+from .db import (LEGS, Attendance, Car, CarLeg, Member, MinibusDay, MinibusLeg,
+                 TransportChoice)
+
+STAY_MODES = ("group", "self")
+ATTEND_MODES = ("group", "self", "day_trip")
+
+
+def leg_labels(origin: str) -> dict[str, dict]:
+    return {
+        "to_venue": {"zh": f"{origin} → 比賽場地", "en": "Origin → Venue"},
+        "lodging_to_venue": {"zh": "住宿處 → 比賽場地", "en": "Lodging → Venue"},
+        "to_lodging": {"zh": "比賽場地 → 住宿處", "en": "Venue → Lodging"},
+        "to_home": {"zh": f"比賽場地 → {origin}", "en": "Venue → Origin"},
+    }
+
+
+def required_legs(db: Session) -> dict[int, dict[int, list[str]]]:
+    """{member_id: {date_id: [需要的段]}}；沒去或沒填寫的日期不需要交通。"""
+    ds = sv.dates(db)
+    lodging = sv.lodging_ids(ds)
+    by_day = {d.day: d.id for d in ds}
+    prev = {d.id: by_day.get(d.day - timedelta(days=1)) for d in ds}
+    att = {(a.member_id, a.date_id): a.mode for a in db.scalars(select(Attendance))}
+    out: dict[int, dict[int, list[str]]] = {}
+    for mid in db.scalars(select(Member.id)):
+        per = {}
+        for d in ds:
+            mode = att.get((mid, d.id))
+            if mode not in ATTEND_MODES:
+                per[d.id] = []
+                continue
+            p = prev[d.id]
+            stayed_prev = p is not None and p in lodging and att.get((mid, p)) in STAY_MODES
+            stays = d.id in lodging and mode in STAY_MODES
+            legs = ["lodging_to_venue" if stayed_prev else "to_venue"]
+            legs.append("to_lodging" if stays else "to_home")
+            per[d.id] = [leg for leg in LEGS if leg in legs]  # 依固定順序排列
+        out[mid] = per
+    return out
+
+
+def availability(db: Session):
+    bus_legs = {(b.date_id, b.leg) for b in db.scalars(select(MinibusLeg))}
+    car_legs = {(c.car_id, c.date_id, c.leg) for c in db.scalars(select(CarLeg))}
+    return bus_legs, car_legs
+
+
+def valid_choices(db: Session) -> list[TransportChoice]:
+    """只留下仍然有效的選擇（出席變動、車輛或小巴取消後，舊選擇自動失效）。"""
+    req = required_legs(db)
+    bus_legs, car_legs = availability(db)
+    cars = {c.id: c for c in db.scalars(select(Car))}
+    ok = []
+    for c in db.scalars(select(TransportChoice)):
+        if c.leg not in req.get(c.member_id, {}).get(c.date_id, []):
+            continue
+        if c.kind == "minibus" and (c.date_id, c.leg) not in bus_legs:
+            continue
+        if c.kind in ("car", "drive"):
+            car = cars.get(c.car_id)
+            if car is None or (c.car_id, c.date_id, c.leg) not in car_legs:
+                continue
+            if c.kind == "drive" and car.driver_id != c.member_id:
+                continue
+            if c.kind == "car" and car.driver_id == c.member_id:
+                continue
+        ok.append(c)
+    return ok
+
+
+def prune(db: Session):
+    """刪除已失效的選擇，避免占用車位或小巴名額。"""
+    keep = {c.id for c in valid_choices(db)}
+    stmt = delete(TransportChoice)
+    if keep:
+        stmt = stmt.where(TransportChoice.id.not_in(keep))
+    db.execute(stmt)
+
+
+def bus_fees(db: Session, choices: list[TransportChoice]) -> dict[int, dict]:
+    """小巴費：每天的價格 ÷ 當天搭小巴的人數（不論搭幾段，一天算一次）。"""
+    prices = {b.date_id: b.price for b in db.scalars(select(MinibusDay))}
+    days = {d.id: d.day.isoformat() for d in sv.dates(db)}
+    riders: dict[int, set[int]] = {}
+    for c in choices:
+        if c.kind == "minibus":
+            riders.setdefault(c.date_id, set()).add(c.member_id)
+    out: dict[int, dict] = {}
+    for did, members in riders.items():
+        share = sv.share_of(prices.get(did, 0), len(members))
+        for mid in members:
+            e = out.setdefault(mid, {"total": 0, "days": []})
+            e["days"].append({"day": days.get(did, ""), "share": share, "riders": len(members)})
+            e["total"] += share
+    for e in out.values():
+        e["days"].sort(key=lambda x: x["day"])
+    return out
+
+
+def car_debts(db: Session, choices: list[TransportChoice]) -> list[dict]:
+    """汽車費：每位乘客每搭一趟付固定車資給駕駛。回傳 (乘客, 駕駛) 的彙總。"""
+    cars = {c.id: c for c in db.scalars(select(Car))}
+    days = {d.id: d.day.isoformat() for d in sv.dates(db)}
+    agg: dict[tuple[int, int], dict] = {}
+    for c in choices:
+        if c.kind != "car":
+            continue
+        car = cars[c.car_id]
+        e = agg.setdefault((c.member_id, car.driver_id),
+                           {"debtor_id": c.member_id, "driver_id": car.driver_id, "total": 0, "rides": []})
+        e["rides"].append({"day": days.get(c.date_id, ""), "leg": c.leg, "fare": car.fare})
+        e["total"] += car.fare
+    for e in agg.values():
+        e["rides"].sort(key=lambda r: (r["day"], LEGS.index(r["leg"])))
+    return list(agg.values())

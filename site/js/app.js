@@ -19,6 +19,7 @@ const meBox = document.getElementById("meBox");
 const meName = document.getElementById("meName");
 
 let me = null;
+let staffNames = new Set();  // 教練與領隊：不計入出賽球員人數
 let attendRequired = true;
 const openLists = {};  // 記住每個日期目前展開哪一份名單：{ dateId: "group" }
 
@@ -165,6 +166,7 @@ async function loadBoard() {
 }
 
 function renderBoard(board) {
+    staffNames = new Set(board.staff || []);
     renderHotel(board.hotel);
     renderPhase(board.phase);
     renderMyCost(board.my_cost, board.phase);
@@ -277,7 +279,10 @@ function renderStats(d) {
             return;
         }
         const ul = el("ul", { className: "name-list" });
-        for (const n of names) ul.append(el("li", { className: n === me.name ? "is-me" : "", text: n }));
+        for (const n of names) {
+            ul.append(el("li", { className: n === me.name ? "is-me" : "" },
+                [n, staffNames.has(n) ? el("span", { className: "staff-tag", text: "教練/領隊 Staff" }) : null]));
+        }
         panel.append(ul);
     }
 
@@ -292,7 +297,15 @@ function renderStats(d) {
         });
         grid.append(btn);
     });
-    wrap.append(grid, panel);
+    // 出賽球員人數：去掉教練與領隊
+    const attending = [...d.lists.group, ...d.lists.self, ...d.lists.day_trip];
+    const staff = attending.filter((n) => staffNames.has(n)).length;
+    const players = el("p", { className: "player-count" }, [
+        el("span", null, ["出賽球員 ", el("strong", { text: String(attending.length - staff) }), " 人"]),
+        el("span", { className: "muted", text: " · 教練/領隊 " + staff + " 人" }),
+        el("span", { className: "en", text: "Players " + (attending.length - staff) + " · Coaches/Leaders " + staff })
+    ]);
+    wrap.append(grid, players, panel);
     show(openLists[d.id] || null);
     return wrap;
 }

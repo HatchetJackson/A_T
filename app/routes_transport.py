@@ -1,0 +1,371 @@
+"""交通 API。
+
+成員：查看自己需要的交通段、選擇交通方式、查看自己的交通費。
+管理員與檢視者（/api/transport/manage/*）：設定出發地名稱、小巴、車輛與可搭乘時段、
+代任何人修改交通方式、管理小巴費付款、查看所有汽車費。
+所有權限都在後端檢查。
+"""
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from . import services as sv
+from . import transport as tp
+from .db import (LEGS, Car, CarLeg, CompetitionDate, Member, MinibusDay,
+                 MinibusLeg, TransportChoice, get_db)
+from .schemas import (BusPaidUpdate, CarCreate, CarUpdate, ManagedChoice,
+                      MinibusUpdate, TransportChoiceIn, TransportSettings)
+from .security import current_member, current_payment_manager
+
+router = APIRouter(prefix="/api/transport")
+manage = APIRouter(prefix="/api/transport/manage", dependencies=[Depends(current_payment_manager)])
+
+KIND_ZH = {"minibus": "小巴", "car": "搭車", "self": "自行前往", "drive": "自己開車"}
+
+
+def _names(db: Session) -> dict[int, str]:
+    return dict(db.execute(select(Member.id, Member.name)).all())
+
+
+def build_view(db: Session, member: Member) -> dict:
+    """某位成員的交通頁資料：每天需要的段、可選方式、各段名單、自己的費用。"""
+    s = sv.settings(db)
+    names = _names(db)
+    req = tp.required_legs(db)
+    mine_req = req.get(member.id, {})
+    choices = tp.valid_choices(db)
+    bus_days = {b.date_id: b for b in db.scalars(select(MinibusDay))}
+    bus_legs, car_legs = tp.availability(db)
+    cars = {c.id: c for c in db.scalars(select(Car))}
+    my_car = next((c for c in cars.values() if c.driver_id == member.id), None)
+
+    # 每段的使用狀況
+    used_bus: dict[tuple, list] = {}
+    used_car: dict[tuple, list] = {}
+    by_leg: dict[tuple, dict] = {}
+    my_choice: dict[tuple, TransportChoice] = {}
+    for c in choices:
+        key = (c.date_id, c.leg)
+        bucket = by_leg.setdefault(key, {"minibus": [], "self": [], "cars": {}})
+        if c.kind == "minibus":
+            used_bus.setdefault(key, []).append(c.member_id)
+            bucket["minibus"].append(names[c.member_id])
+        elif c.kind == "self":
+            bucket["self"].append(names[c.member_id])
+        elif c.kind == "car":
+            used_car.setdefault((c.car_id,) + key, []).append(c.member_id)
+            bucket["cars"].setdefault(c.car_id, []).append(names[c.member_id])
+        if c.member_id == member.id:
+            my_choice[key] = c
+
+    bus_riders_day: dict[int, set] = {}
+    for c in choices:
+        if c.kind == "minibus":
+            bus_riders_day.setdefault(c.date_id, set()).add(c.member_id)
+
+    days = []
+    for d in sv.dates(db):
+        legs_needed = mine_req.get(d.id, [])
+        # 當天沒有去的人名單（含未填寫），方便大家互相確認
+        not_going = sorted(names[m] for m, per in req.items() if not per.get(d.id))
+        day = {"id": d.id, "day": d.day.isoformat(), "attending": bool(legs_needed),
+               "not_going": not_going, "legs": []}
+        for leg in LEGS:
+            key = (d.id, leg)
+            riders_all = [m for m, per in req.items() if leg in per.get(d.id, [])]
+            if leg not in legs_needed and not riders_all:
+                continue
+            options = []
+            if key in bus_legs:
+                b = bus_days.get(d.id)
+                used = len(used_bus.get(key, []))
+                riders = bus_riders_day.get(d.id, set())
+                est = len(riders) if member.id in riders else len(riders) + 1
+                options.append({"kind": "minibus", "price_day": b.price if b else 0,
+                                "capacity": b.capacity if b else 0, "used": used,
+                                "share_est": sv.share_of(b.price if b else 0, est)})
+            for car in cars.values():
+                if (car.id, d.id, leg) not in car_legs:
+                    continue
+                if car.driver_id == member.id:
+                    options.append({"kind": "drive", "car_id": car.id, "seats": car.seats})
+                    continue
+                used = len(used_car.get((car.id,) + key, []))
+                options.append({"kind": "car", "car_id": car.id, "driver": names[car.driver_id],
+                                "seats": car.seats, "used": used, "fare": car.fare})
+            options.append({"kind": "self"})
+            bucket = by_leg.get(key, {"minibus": [], "self": [], "cars": {}})
+            chosen = {m for m in riders_all if (m, d.id, leg) in
+                      {(c.member_id, c.date_id, c.leg) for c in choices}}
+            drivers = [names[c.member_id] for c in choices if c.kind == "drive" and (c.date_id, c.leg) == key]
+            summary = {
+                "minibus": sorted(bucket["minibus"]),
+                "self": sorted(bucket["self"]),
+                "drive": sorted(drivers),
+                "cars": [{"car_id": cid, "driver": names[cars[cid].driver_id],
+                          "seats": cars[cid].seats, "passengers": sorted(p)}
+                         for cid, p in bucket["cars"].items()],
+                "undecided": sorted(names[m] for m in riders_all if m not in chosen),
+            }
+            c = my_choice.get(key)
+            day["legs"].append({
+                "leg": leg, "needed": leg in legs_needed,
+                "choice": {"kind": c.kind, "car_id": c.car_id} if c else None,
+                "options": options if leg in legs_needed else [],
+                "summary": summary,
+            })
+        days.append(day)
+
+    bus = tp.bus_fees(db, choices).get(member.id, {"total": 0, "days": []})
+    debts = tp.car_debts(db, choices)
+    owe = [{"driver": names[e["driver_id"]], "total": e["total"], "rides": e["rides"]}
+           for e in debts if e["debtor_id"] == member.id]
+    receive = [{"debtor": names[e["debtor_id"]], "total": e["total"], "rides": e["rides"]}
+               for e in debts if e["driver_id"] == member.id]
+    return {
+        "member": {"id": member.id, "name": member.name},
+        "origin": s.origin_name,
+        "locked": s.transport_locked,
+        "labels": tp.leg_labels(s.origin_name),
+        "my_car": {"id": my_car.id, "seats": my_car.seats, "fare": my_car.fare} if my_car else None,
+        "dates": days,
+        "costs": {
+            "bus": {**bus, "payer": names.get(s.bus_payer_id) if s.bus_payer_id else None,
+                    "paid": member.bus_paid, "paid_amount": member.bus_paid_amount,
+                    "changed": member.bus_paid and member.bus_paid_amount != bus["total"]},
+            "car_owe": owe,
+            "car_receive": receive,
+            "receive_total": sum(e["total"] for e in receive),
+        },
+    }
+
+
+def apply_choice(db: Session, member_id: int, date_id: int, leg: str, kind: str, car_id: int | None):
+    """寫入一筆交通選擇；成員與管理者共用同一套檢查。"""
+    if leg not in tp.required_legs(db).get(member_id, {}).get(date_id, []):
+        raise HTTPException(status_code=422, detail="這一段不需要交通（請先確認出席資料） / This leg is not needed")
+    current = db.scalar(select(TransportChoice).where(
+        TransportChoice.member_id == member_id, TransportChoice.date_id == date_id, TransportChoice.leg == leg))
+    if kind == "minibus":
+        if db.scalar(select(MinibusLeg).where(MinibusLeg.date_id == date_id, MinibusLeg.leg == leg)) is None:
+            raise HTTPException(status_code=422, detail="這一段沒有小巴 / No minibus for this leg")
+        # 鎖住當天的小巴設定，避免同時搶最後名額
+        bus = db.scalar(select(MinibusDay).where(MinibusDay.date_id == date_id).with_for_update())
+        if bus and bus.capacity:
+            used = db.scalar(select(func.count()).select_from(TransportChoice).where(
+                TransportChoice.date_id == date_id, TransportChoice.leg == leg,
+                TransportChoice.kind == "minibus", TransportChoice.member_id != member_id))
+            if used >= bus.capacity:
+                raise HTTPException(status_code=409, detail="小巴這一段已滿 / Minibus is full")
+        car_id = None
+    elif kind in ("car", "drive"):
+        car = db.scalar(select(Car).where(Car.id == car_id).with_for_update()) if car_id else None
+        if car is None or db.scalar(select(CarLeg).where(
+                CarLeg.car_id == car.id, CarLeg.date_id == date_id, CarLeg.leg == leg)) is None:
+            raise HTTPException(status_code=422, detail="這台車這一段不開放搭乘 / This car is not available")
+        if kind == "drive" and car.driver_id != member_id:
+            raise HTTPException(status_code=403, detail="只有駕駛本人可以選自己開車 / Only the driver can drive")
+        if kind == "car":
+            if car.driver_id == member_id:
+                raise HTTPException(status_code=422, detail="請選「自己開車」 / Choose Drive myself")
+            used = db.scalar(select(func.count()).select_from(TransportChoice).where(
+                TransportChoice.car_id == car.id, TransportChoice.date_id == date_id,
+                TransportChoice.leg == leg, TransportChoice.kind == "car",
+                TransportChoice.member_id != member_id))
+            if used >= car.seats:
+                raise HTTPException(status_code=409, detail="這台車已滿 / This car is full")
+    else:
+        car_id = None
+    if current:
+        current.kind, current.car_id = kind, car_id
+    else:
+        db.add(TransportChoice(member_id=member_id, date_id=date_id, leg=leg, kind=kind, car_id=car_id))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="選擇衝突，請重新整理 / Conflict, please refresh")
+
+
+# ---------- 成員 ----------
+@router.get("")
+def my_transport(member: Member = Depends(current_member), db: Session = Depends(get_db)):
+    view = build_view(db, member)
+    view["is_viewer"] = member.is_viewer
+    return view
+
+
+@router.put("/choice")
+def choose(body: TransportChoiceIn, member: Member = Depends(current_member), db: Session = Depends(get_db)):
+    if sv.settings(db).transport_locked:
+        raise HTTPException(status_code=409, detail="交通已鎖定，請聯絡負責人 / Transport is locked")
+    apply_choice(db, member.id, body.date_id, body.leg, body.kind, body.car_id)
+    return {"ok": True}
+
+
+@router.delete("/choice")
+def clear_choice(date_id: int, leg: str, member: Member = Depends(current_member), db: Session = Depends(get_db)):
+    if sv.settings(db).transport_locked:
+        raise HTTPException(status_code=409, detail="交通已鎖定，請聯絡負責人 / Transport is locked")
+    db.execute(delete(TransportChoice).where(TransportChoice.member_id == member.id,
+                                             TransportChoice.date_id == date_id, TransportChoice.leg == leg))
+    db.commit()
+    return {"ok": True}
+
+
+# ---------- 管理員與檢視者 ----------
+@manage.get("/overview")
+def overview(db: Session = Depends(get_db)):
+    s = sv.settings(db)
+    names = _names(db)
+    choices = tp.valid_choices(db)
+    req = tp.required_legs(db)
+    chosen = {(c.member_id, c.date_id, c.leg) for c in choices}
+    bus_days = {b.date_id: b for b in db.scalars(select(MinibusDay))}
+    bus_legs, car_legs = tp.availability(db)
+    members = list(db.scalars(select(Member).order_by(Member.name)))
+    dates = []
+    for d in sv.dates(db):
+        b = bus_days.get(d.id)
+        undecided = sorted(names[m] for m, per in req.items()
+                           for leg in per.get(d.id, []) if (m, d.id, leg) not in chosen)
+        dates.append({"id": d.id, "day": d.day.isoformat(),
+                      "minibus": {"price": b.price if b else 0, "capacity": b.capacity if b else 0,
+                                  "legs": [leg for leg in LEGS if (d.id, leg) in bus_legs]},
+                      "undecided": sorted(set(undecided))})
+    cars = [{"id": c.id, "driver_id": c.driver_id, "driver": names[c.driver_id], "seats": c.seats,
+             "fare": c.fare, "legs": [{"date_id": dl, "leg": lg} for (cid, dl, lg) in sorted(car_legs) if cid == c.id]}
+            for c in db.scalars(select(Car).order_by(Car.id))]
+    bus = tp.bus_fees(db, choices)
+    bus_rows = [{"member_id": m.id, "name": m.name, **bus.get(m.id, {"total": 0, "days": []}),
+                 "paid": m.bus_paid, "paid_amount": m.bus_paid_amount,
+                 "changed": m.bus_paid and m.bus_paid_amount != bus.get(m.id, {"total": 0})["total"]}
+                for m in members]
+    debts = tp.car_debts(db, choices)
+    drivers = {}
+    for e in debts:
+        dv = drivers.setdefault(e["driver_id"], {"driver": names[e["driver_id"]], "total": 0, "debtors": []})
+        dv["debtors"].append({"debtor": names[e["debtor_id"]], "total": e["total"], "rides": e["rides"]})
+        dv["total"] += e["total"]
+    return {
+        "settings": {"origin_name": s.origin_name, "transport_locked": s.transport_locked,
+                     "bus_payer_id": s.bus_payer_id},
+        "labels": tp.leg_labels(s.origin_name),
+        "legs": list(LEGS),
+        "members": [{"id": m.id, "name": m.name, "is_viewer": m.is_viewer, "role": m.role} for m in members],
+        "dates": dates,
+        "cars": cars,
+        "bus_payments": {"rows": bus_rows, "payer": names.get(s.bus_payer_id) if s.bus_payer_id else None,
+                         "grand_total": sum(r["total"] for r in bus_rows),
+                         "paid_total": sum(r["paid_amount"] for r in bus_rows if r["paid"])},
+        "car_debts": list(drivers.values()),
+    }
+
+
+@manage.get("/member/{member_id}")
+def member_view(member_id: int, db: Session = Depends(get_db)):
+    m = db.get(Member, member_id)
+    if m is None:
+        raise HTTPException(status_code=404, detail="找不到成員")
+    return build_view(db, m)
+
+
+@manage.put("/choice")
+def manage_choice(body: ManagedChoice, db: Session = Depends(get_db)):
+    if db.get(Member, body.member_id) is None:
+        raise HTTPException(status_code=404, detail="找不到成員")
+    if body.kind is None:
+        db.execute(delete(TransportChoice).where(TransportChoice.member_id == body.member_id,
+                                                 TransportChoice.date_id == body.date_id,
+                                                 TransportChoice.leg == body.leg))
+        db.commit()
+        return {"ok": True}
+    apply_choice(db, body.member_id, body.date_id, body.leg, body.kind, body.car_id)
+    return {"ok": True}
+
+
+@manage.put("/settings")
+def update_settings(body: TransportSettings, db: Session = Depends(get_db)):
+    s = sv.settings(db)
+    if body.bus_payer_id is not None:
+        payer = db.get(Member, body.bus_payer_id)
+        if payer is None or not payer.is_viewer:
+            raise HTTPException(status_code=422, detail="代墊人必須是檢視者")
+    s.origin_name, s.transport_locked, s.bus_payer_id = body.origin_name, body.transport_locked, body.bus_payer_id
+    db.commit()
+    return {"ok": True}
+
+
+@manage.put("/minibus/{date_id}")
+def update_minibus(date_id: int, body: MinibusUpdate, db: Session = Depends(get_db)):
+    if db.get(CompetitionDate, date_id) is None:
+        raise HTTPException(status_code=404, detail="找不到日期")
+    b = db.get(MinibusDay, date_id) or MinibusDay(date_id=date_id)
+    b.price, b.capacity = body.price, body.capacity
+    db.add(b)
+    db.execute(delete(MinibusLeg).where(MinibusLeg.date_id == date_id))
+    for leg in set(body.legs):
+        db.add(MinibusLeg(date_id=date_id, leg=leg))
+    db.flush()
+    tp.prune(db)  # 取消的段，原本選小巴的人自動變回「未選擇」
+    db.commit()
+    return {"ok": True}
+
+
+@manage.post("/cars")
+def add_car(body: CarCreate, db: Session = Depends(get_db)):
+    if db.get(Member, body.driver_id) is None:
+        raise HTTPException(status_code=404, detail="找不到成員")
+    db.add(Car(driver_id=body.driver_id, seats=body.seats, fare=body.fare))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="這位成員已經設定為駕駛")
+    return {"ok": True}
+
+
+@manage.put("/cars/{car_id}")
+def update_car(car_id: int, body: CarUpdate, db: Session = Depends(get_db)):
+    car = db.get(Car, car_id)
+    if car is None:
+        raise HTTPException(status_code=404, detail="找不到車輛")
+    valid_dates = {d.id for d in sv.dates(db)}
+    car.seats, car.fare = body.seats, body.fare
+    db.execute(delete(CarLeg).where(CarLeg.car_id == car_id))
+    for item in {(x.date_id, x.leg) for x in body.legs}:
+        if item[0] in valid_dates:
+            db.add(CarLeg(car_id=car_id, date_id=item[0], leg=item[1]))
+    db.flush()
+    tp.prune(db)
+    # 座位數變少時，超出的乘客（最後加入的）會被移出
+    for (did, leg) in {(x.date_id, x.leg) for x in body.legs}:
+        rows = list(db.scalars(select(TransportChoice).where(
+            TransportChoice.car_id == car_id, TransportChoice.date_id == did, TransportChoice.leg == leg,
+            TransportChoice.kind == "car").order_by(TransportChoice.id)))
+        for extra in rows[car.seats:]:
+            db.delete(extra)
+    db.commit()
+    return {"ok": True}
+
+
+@manage.delete("/cars/{car_id}")
+def delete_car(car_id: int, db: Session = Depends(get_db)):
+    db.execute(delete(TransportChoice).where(TransportChoice.car_id == car_id))
+    db.execute(delete(CarLeg).where(CarLeg.car_id == car_id))
+    db.execute(delete(Car).where(Car.id == car_id))
+    db.commit()
+    return {"ok": True}
+
+
+@manage.post("/bus-payments/{member_id}")
+def mark_bus_paid(member_id: int, body: BusPaidUpdate, db: Session = Depends(get_db)):
+    m = db.get(Member, member_id)
+    if m is None:
+        raise HTTPException(status_code=404, detail="找不到成員")
+    total = tp.bus_fees(db, tp.valid_choices(db)).get(member_id, {"total": 0})["total"]
+    m.bus_paid = body.paid
+    m.bus_paid_amount = total if body.paid else 0
+    db.commit()
+    return {"ok": True}

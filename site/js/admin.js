@@ -108,6 +108,7 @@ function renderMembers() {
     for (const m of state.members) {
         tbody.append(el("tr", null, [
             el("td", { text: m.name }),
+            el("td", null, [roleSelect(m)]),
             el("td", { text: m.submitted ? "✓" : "—" }),
             el("td", null, [el("label", { className: "toggle" }, [
                 el("input", { type: "checkbox", checked: m.is_viewer, "aria-label": m.name + " 是否為檢視者",
@@ -140,6 +141,19 @@ document.getElementById("memberForm").addEventListener("submit", async (event) =
     const r = await act(() => Api.post("api/admin/members/bulk", { names }));
     if (r) { box.value = ""; showCodes(r.created, r.skipped); }
 });
+
+const ROLE_LABELS = { player: "球員", coach: "教練", leader: "領隊" };
+
+/* 身分：教練與領隊權限同一般成員，但不計入出賽球員人數 */
+function roleSelect(m) {
+    const select = el("select", { className: "role-select", "aria-label": m.name + " 的身分" });
+    for (const [value, label] of Object.entries(ROLE_LABELS)) {
+        select.append(el("option", { value, text: label, selected: m.role === value }));
+    }
+    select.addEventListener("change", () => act(() => Api.post("api/admin/members/" + m.id + "/role", { role: select.value }),
+        m.name + " 已設為" + ROLE_LABELS[select.value]));
+    return select;
+}
 
 function showCodes(created, skipped) {
     const rows = document.getElementById("codeRows");
@@ -212,6 +226,13 @@ function renderDayPanels() {
         panel.append(el("h3", null, [formatDay(d.day), " ",
             el("span", { className: d.lodging ? "night-tag" : "date-sub", text: d.lodging ? "當晚住宿" : "不需住宿" })]));
         const unfilledList = state.members.filter((m) => !(String(d.id) in m.attendance));
+        // 出賽球員人數：去掉教練與領隊
+        const going = state.members.filter((m) => ["group", "self", "day_trip"].includes(m.attendance[String(d.id)]));
+        const staffGoing = going.filter((m) => m.role !== "player");
+        panel.append(el("p", { className: "player-count" }, [
+            "出賽球員 ", el("strong", { text: String(going.length - staffGoing.length) }), " 人",
+            el("span", { className: "muted", text: " · 教練/領隊 " + staffGoing.length + " 人" +
+                (staffGoing.length ? "（" + staffGoing.map((m) => m.name).join("、") + "）" : "") })]));
         if (!d.lodging) {
             panel.append(el("div", { className: "stats cols-3" }, [
                 stat(c.group + c.self + c.day_trip, "會去", true), stat(c.absent, "沒有去"), stat(c.unfilled, "未填寫")
