@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>使用說明 User guide</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/api.js" defer></script>
+  <script src="js/nav.js" defer></script>
+  <script src="js/manual.js" defer></script>
+</head>
+<body data-page="manual">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand">使用說明 <span class="brand-en">User guide</span></h1>
+      <div class="me" id="meBox" hidden>
+        <span class="me-name" id="meName"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">登出 Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="main" hidden>
+    <div id="manualBody"></div>
+  </main>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+</body>
+</html>

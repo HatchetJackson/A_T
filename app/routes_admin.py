@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import services as sv
+from . import history as hs
 from . import transport as tp
 from .db import (Assignment, Attendance, Car, CarLeg, CompetitionDate, Member,
                  MinibusDay, MinibusLeg, Room, RoomType, TransportChoice, get_db)
@@ -34,7 +35,7 @@ def overview(db: Session = Depends(get_db)):
         "settings": {"phase": s.phase, "hotel_name": s.hotel_name,
                      "hotel_address": s.hotel_address, "hotel_phone": s.hotel_phone},
         "dates": [{"id": d.id, "day": d.day.isoformat(), "lodging": d.id in lodging,
-                   "counts": sv.date_counts(db, d.id, len(members)),
+                   "counts": sv.date_counts(db, d.id, sum(1 for m in members if m.role != "helper")),
                    "rooms": sv.rooms_with_occupants(db, d.id)} for d in ds],
         "members": [{"id": m.id, "name": m.name, "submitted": m.submitted, "is_viewer": m.is_viewer,
                      "role": m.role, "not_playing": rest.get(m.id, []),
@@ -232,6 +233,10 @@ def add_rooms(body: RoomsCreate, db: Session = Depends(get_db)):
 
 @router.delete("/rooms/{room_id}")
 def delete_room(room_id: int, db: Session = Depends(get_db)):
+    room = db.get(Room, room_id)
+    if room:
+        for a in db.scalars(select(Assignment).where(Assignment.room_id == room_id)):
+            hs.log(db, db.get(Member, a.member_id), "room", a.date_id, room.label, "未選房", "管理員（刪除房間）")
     db.execute(delete(Assignment).where(Assignment.room_id == room_id))
     db.execute(delete(Room).where(Room.id == room_id))
     db.commit()
@@ -271,10 +276,12 @@ def assign_member(room_id: int, body: AssignMember, db: Session = Depends(get_db
                 raise HTTPException(status_code=409, detail="這間房已滿，請先移出其他人")
             skipped.append(day)
             continue
+        before_label = db.get(Room, current.room_id).label if current else "未選房"
         if current:
             db.delete(current)
             db.flush()
         db.add(Assignment(room_id=r.id, member_id=body.member_id, date_id=r.date_id))
+        hs.log(db, db.get(Member, body.member_id), "room", r.date_id, before_label, r.label, "管理員")
         db.flush()
         done.append(day)
     db.commit()
@@ -295,6 +302,9 @@ def reserve_room(room_id: int, body: ReserveRoom, db: Session = Depends(get_db))
 
 @router.delete("/assignments/{assignment_id}")
 def remove_assignment(assignment_id: int, db: Session = Depends(get_db)):
+    a = db.get(Assignment, assignment_id)
+    if a:
+        hs.log(db, db.get(Member, a.member_id), "room", a.date_id, db.get(Room, a.room_id).label, "未選房", "管理員")
     db.execute(delete(Assignment).where(Assignment.id == assignment_id))
     db.commit()
     return {"ok": True}

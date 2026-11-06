@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>通知 Messages</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/api.js" defer></script>
+  <script src="js/nav.js" defer></script>
+  <script src="js/messages.js" defer></script>
+</head>
+<body data-page="messages">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand">通知 <span class="brand-en">Messages</span></h1>
+      <div class="me" id="meBox" hidden>
+        <span class="me-name" id="meName"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">登出 Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="main" hidden>
+    <section class="card" id="composeCard" hidden aria-labelledby="composeTitle">
+      <h2 id="composeTitle">發送訊息 <span class="en-inline">Send a message</span></h2>
+      <form id="composeForm" class="stack" novalidate>
+        <label class="field"><span>收件人 To</span><select id="msgTo"></select></label>
+        <label class="field"><span>內容 Message</span>
+          <textarea id="msgBody" rows="4" maxlength="1000" placeholder="例如：明天 7:00 校門口集合，記得帶在學證明表。"></textarea></label>
+        <p class="muted small" id="msgCount">0 / 1000</p>
+        <button type="submit" class="btn btn-primary">發送 Send</button>
+      </form>
+    </section>
+
+    <div class="msg-filters" role="group" aria-label="篩選 Filter">
+      <button type="button" class="btn btn-ghost btn-sm is-active" data-filter="all">全部 All</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-filter="unread">未讀 Unread</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-filter="system">系統 System</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-filter="sent" id="sentFilter" hidden>我發的 Sent</button>
+    </div>
+    <div id="msgList" class="msg-list"></div>
+  </main>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+</body>
+</html>

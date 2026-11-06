@@ -19,6 +19,7 @@ const meBox = document.getElementById("meBox");
 const meName = document.getElementById("meName");
 
 let me = null;
+let sessionIsAdmin = false;
 let staffNames = new Set();  // 教練與領隊：不計入出賽球員人數
 let attendRequired = true;
 const openLists = {};  // 記住每個日期目前展開哪一份名單：{ dateId: "group" }
@@ -27,6 +28,7 @@ const openLists = {};  // 記住每個日期目前展開哪一份名單：{ date
 async function init() {
     try {
         const info = await Api.loadSession();
+        sessionIsAdmin = info.is_admin;
         if (info.member) {
             me = info.member;
             await afterLogin();
@@ -70,6 +72,9 @@ async function handleLogin(event) {
 }
 
 async function afterLogin() {
+    // 接送駕駛不使用住宿功能，直接到交通頁
+    if (me.role === "helper") { location.replace("transport.html"); return; }
+    mountNav({ member: me, is_admin: sessionIsAdmin }, "lodging");
     meName.textContent = me.name;
     meBox.hidden = false;
     await openAttendance(!me.submitted, true);
@@ -80,6 +85,8 @@ async function handleLogout() {
     me = null;
     meBox.hidden = true;
     main.hidden = true;
+    document.getElementById("sidebar")?.remove();
+    document.body.classList.remove("has-sidebar");
     await openLogin();
 }
 
@@ -196,10 +203,6 @@ function renderBoard(board) {
         label: (d) => (d.lodging ? "當晚住宿" : "")
     }));
 
-    // 檢視者才顯示付款管理；資料由後端再次確認權限
-    const panel = document.getElementById("paymentsPanel");
-    panel.hidden = !board.is_viewer;
-    if (board.is_viewer) loadPayments(document.getElementById("paymentsBody"));
 }
 
 function renderHotel(hotel) {

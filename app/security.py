@@ -108,6 +108,13 @@ def current_member(request: Request, db: Session = Depends(get_db)) -> Member:
     return member
 
 
+def current_lodging_member(member: Member = Depends(current_member)) -> Member:
+    """住宿功能：接送駕駛（helper）不能使用。"""
+    if member.role == "helper":
+        raise HTTPException(status_code=403, detail="接送駕駛不需要使用住宿功能 / Lodging is not available for helper drivers")
+    return member
+
+
 def current_admin(request: Request) -> str:
     from .config import ADMIN_EMAILS
 

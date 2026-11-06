@@ -63,7 +63,7 @@ def test_transport(admin):
     assert admin.put(f"/api/transport/manage/minibus/{mon}",
                      json={"price": 3000, "capacity": 2, "legs": ["to_venue", "to_home", "to_lodging"]}).status_code == 200
     assert admin.post("/api/transport/manage/cars", json={"driver_id": made["T_Driver"]["id"], "seats": 1, "fare": 100}).status_code == 200
-    car = admin.get("/api/transport/manage/overview").json()["cars"][0]
+    car = next(c for c in admin.get("/api/transport/manage/overview").json()["cars"] if c["driver"] == "T_Driver")
     assert admin.put(f"/api/transport/manage/cars/{car['id']}", json={"seats": 1, "fare": 100, "legs": [
         {"date_id": mon, "leg": "to_venue"}, {"date_id": mon, "leg": "to_home"}]}).status_code == 200
     v = cs["T_Stay"].get("/api/transport").json()
@@ -105,7 +105,8 @@ def test_transport(admin):
     ov = cs["T_Boss"].get("/api/transport/manage/overview").json()
     row = next(r for r in ov["bus_payments"]["rows"] if r["name"] == "T_Stay")
     assert row["total"] == 1500 and ov["bus_payments"]["payer"] == "T_Boss"
-    assert ov["car_debts"][0]["driver"] == "T_Driver" and ov["car_debts"][0]["total"] == 200
+    t_debt = next(d for d in ov["car_debts"] if d["driver"] == "T_Driver")
+    assert t_debt["total"] == 200
     assert cs["T_Boss"].post(f"/api/transport/manage/bus-payments/{made['T_Stay']['id']}", json={"paid": True}).status_code == 200
     assert cs["T_Stay"].get("/api/transport").json()["costs"]["bus"]["paid"] is True
     # 檢視者代改別人的選擇（不受鎖定影響）
@@ -131,7 +132,7 @@ def test_transport(admin):
 
     # 刪除駕駛 → 車與乘客選擇一併刪除
     admin.delete(f"/api/admin/members/{made['T_Driver']['id']}")
-    assert admin.get("/api/transport/manage/overview").json()["cars"] == []
+    assert not any(c["driver"] == "T_Driver" for c in admin.get("/api/transport/manage/overview").json()["cars"])
 
 
 def test_stay_only_bus_toggle_driver_schedule(admin):

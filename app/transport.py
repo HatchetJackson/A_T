@@ -11,6 +11,7 @@ from datetime import timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from . import notify as nt
 from . import services as sv
 from .db import (LEGS, Attendance, Car, CarLeg, Member, MinibusDay, MinibusLeg,
                  TransportChoice)
@@ -66,7 +67,7 @@ def not_going_names(db: Session, date_id: int) -> list[str]:
     """當天沒有去比賽的人（沒去、只住宿、未填寫）。"""
     rows = {a.member_id: a for a in db.scalars(select(Attendance).where(Attendance.date_id == date_id))}
     out = []
-    for m in db.scalars(select(Member).order_by(Member.name)):
+    for m in db.scalars(select(Member).where(Member.role != "helper").order_by(Member.name)):
         a = rows.get(m.id)
         if a is None or a.mode not in ATTEND_MODES or not a.plays:
             out.append(m.name)
@@ -122,12 +123,27 @@ def valid_choices(db: Session) -> list[TransportChoice]:
 
 
 def prune(db: Session):
-    """刪除已失效的選擇，避免占用車位或小巴名額。"""
+    """刪除已失效的選擇，避免占用車位或小巴名額；並通知受影響的駕駛與乘客。"""
     keep = {c.id for c in valid_choices(db)}
-    stmt = delete(TransportChoice)
-    if keep:
-        stmt = stmt.where(TransportChoice.id.not_in(keep))
-    db.execute(stmt)
+    stale = [c for c in db.scalars(select(TransportChoice)) if c.id not in keep]
+    if not stale:
+        return
+    req = required_legs(db)
+    labels = leg_labels(sv.settings(db).origin_name)
+    names = dict(db.execute(select(Member.id, Member.name)).all())
+    for c in stale:
+        where = f"{nt.day_text(db, c.date_id)} {labels[c.leg]['zh']}" if c.leg in labels else nt.day_text(db, c.date_id)
+        still_needed = c.leg in req.get(c.member_id, {}).get(c.date_id, [])
+        if c.kind == "car":
+            driver = nt.driver_of(db, c.car_id)
+            if driver and driver != c.member_id:
+                reason = "車輛路段取消" if still_needed else "出席變更"
+                nt.send(db, driver, f"【搭車變更】{names.get(c.member_id, '?')} 在 {where} 不再搭你的車（{reason}）。")
+        # 這段還需要交通、卻因為車輛或小巴取消而失效：提醒乘客重新選擇
+        if still_needed and c.kind in ("car", "minibus"):
+            nt.send(db, c.member_id, f"【交通】你在 {where} 原本的交通方式已取消，請到交通頁重新選擇。 "
+                                     f"Your transport for {where} was cancelled. Please choose again.")
+    db.execute(delete(TransportChoice).where(TransportChoice.id.in_([c.id for c in stale])))
 
 
 def bus_fees(db: Session, choices: list[TransportChoice]) -> dict[int, dict]:

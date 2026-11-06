@@ -24,15 +24,23 @@ async function init() {
         location.replace("./");
         return;
     }
+    const page = document.body.dataset.page;
+    const canManage = session.is_admin || Boolean(session.member && session.member.is_viewer);
+    if (page === "transport" && !session.member) { location.replace("transport-manage.html"); return; }
+    if (page === "transport-manage" && !canManage) { location.replace("transport.html"); return; }
+    mountNav(session, page === "transport" ? "transport" : "transportManage");
     document.getElementById("main").hidden = false;
-    let canManage = session.is_admin;
     if (session.member) {
         document.getElementById("meName").textContent = session.member.name;
         document.getElementById("meBox").hidden = false;
-        const view = await loadPersonal();
-        canManage = canManage || Boolean(view && view.is_viewer);
     }
-    if (canManage) await loadManage();
+    if (page === "transport") {
+        await loadPersonal();
+        // 從側邊欄「我的開車行程」進來時捲到該區塊
+        if (location.hash === "#myDrives") document.getElementById("myDrives")?.scrollIntoView();
+    } else {
+        await loadManage();
+    }
 }
 
 /* ---------- 成員：個人交通 ---------- */
@@ -63,9 +71,12 @@ function renderPersonal(view, ctx) {
     ctx.banner.replaceChildren(view.locked
         ? el("strong", null, ["交通已鎖定", el("span", { className: "en", text: "Transport is locked. Contact the organizer to change." })])
         : el("strong", null, ["請選擇每一段的交通方式", el("span", { className: "en", text: "Please choose how you get there for each leg." })]),
-    el("span", { className: "small" }, [
-        "需要哪幾段是依你的出席與住宿自動判斷；修改出席請到住宿頁。",
-        el("span", { className: "en", text: "Legs are based on your attendance. Edit attendance on the Lodging page." })]));
+    view.member.role === "helper"
+        ? el("span", { className: "small" }, ["你是接送駕駛，請在「我的開車行程」設定可以接送的路段。",
+            el("span", { className: "en", text: "As a helper driver, set the legs you can drive under “My driving schedule”." })])
+        : el("span", { className: "small" }, [
+            "需要哪幾段是依你的出席與住宿自動判斷；修改出席請到住宿頁。",
+            el("span", { className: "en", text: "Legs are based on your attendance. Edit attendance on the Lodging page." })]));
     if (ctx.managed) ctx.banner.append(el("span", { className: "small", text: "你正在代 " + view.member.name + " 修改（不受鎖定限制）。" }));
 
     renderCosts(view, ctx.cost);
@@ -337,7 +348,6 @@ async function manageAct(fn, okMessage) {
         const r = await fn();
         if (okMessage) showToast(okMessage);
         await loadManage();
-        if (session.member) await loadPersonal();
         return r;
     } catch (error) {
         showToast(error.message);
@@ -359,7 +369,7 @@ function renderManageSettings() {
     }
 }
 
-document.getElementById("tSettingsForm").addEventListener("submit", (event) => {
+document.getElementById("tSettingsForm")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const origin = document.getElementById("originName").value.trim();
     if (!origin) { showToast("請輸入出發地名稱"); return; }
@@ -449,7 +459,7 @@ function renderCars() {
     if (!manageData.cars.length) list.append(el("p", { className: "muted small", text: "目前沒有駕駛。" }));
 }
 
-document.getElementById("carForm").addEventListener("submit", (event) => {
+document.getElementById("carForm")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const driverId = Number(document.getElementById("carDriver").value);
     const seats = Number(document.getElementById("carSeats").value);
@@ -482,7 +492,7 @@ function renderActAs() {
     if (prev) loadActAs(Number(prev));
 }
 
-document.getElementById("actAs").addEventListener("change", (e) => {
+document.getElementById("actAs")?.addEventListener("change", (e) => {
     const id = Number(e.target.value);
     if (id) loadActAs(id); else document.getElementById("actAsBody").replaceChildren();
 });
@@ -505,7 +515,7 @@ async function loadActAs(memberId) {
     renderPersonal(view, {
         banner, cost, dates, managed: true,
         save: (b) => Api.put("api/transport/manage/choice", { member_id: memberId, ...b }),
-        reload: async () => { await loadManage(); if (session.member) await loadPersonal(); },
+        reload: async () => { await loadManage(); },
         set currentDate(v) { actAsDate = v; },
         get currentDate() { return actAsDate; }
     });

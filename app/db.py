@@ -1,7 +1,7 @@
 """資料庫連線與資料表定義。本機用 SQLite，正式環境用 Neon Postgres。"""
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import (Boolean, Date, ForeignKey, Integer, String,
+from sqlalchemy import (Boolean, Date, DateTime, ForeignKey, Integer, String,
                         UniqueConstraint, create_engine, inspect, text)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -110,7 +110,8 @@ class Assignment(Base):
 # 另有兩段給「當天不去比賽」但需要往返住宿處的人：
 #   出發地→住宿處（當晚只住宿）、住宿處→出發地（前一晚有住、當天沒去比賽）
 LEGS = ("origin_to_lodging", "to_venue", "lodging_to_venue", "to_lodging", "to_home", "lodging_to_origin")
-ROLES = ("player", "coach", "leader")
+# helper：接送駕駛（非社員），只能使用交通與注意事項，不出現在住宿名單與人數中
+ROLES = ("player", "coach", "leader", "helper")
 
 
 class MinibusDay(Base):
@@ -159,6 +160,45 @@ class TransportChoice(Base):
     leg: Mapped[str] = mapped_column(String(20))
     kind: Mapped[str] = mapped_column(String(10))
     car_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class ChangeLog(Base):
+    """變更紀錄：誰在什麼時間、什麼階段，把哪一天的什麼從 A 改成 B。
+    不設外鍵，成員或日期被刪除後紀錄仍然保留。"""
+    __tablename__ = "change_logs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    member_id: Mapped[int] = mapped_column(Integer)
+    member_name: Mapped[str] = mapped_column(String(30))
+    kind: Mapped[str] = mapped_column(String(12))  # attendance / room / transport
+    day: Mapped[str] = mapped_column(String(10), default="")
+    item: Mapped[str] = mapped_column(String(60), default="")
+    before: Mapped[str] = mapped_column(String(80), default="")
+    after: Mapped[str] = mapped_column(String(80), default="")
+    actor: Mapped[str] = mapped_column(String(60))
+    phase: Mapped[str] = mapped_column(String(10), default="")
+
+
+class Message(Base):
+    """訊息：broadcast 給所有人、direct 給某個人、system 系統自動通知（例如有人取消搭車）。
+    recipient_id 為空代表所有人。不設外鍵，成員刪除後訊息仍保留。"""
+    __tablename__ = "messages"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    kind: Mapped[str] = mapped_column(String(10))
+    sender: Mapped[str] = mapped_column(String(60))
+    sender_member_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    recipient_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    body: Mapped[str] = mapped_column(String(1000))
+
+
+class MessageRead(Base):
+    """誰已經讀過哪則訊息。"""
+    __tablename__ = "message_reads"
+    __table_args__ = (UniqueConstraint("message_id", "member_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    message_id: Mapped[int] = mapped_column(Integer)
+    member_id: Mapped[int] = mapped_column(Integer)
 
 
 class NoticeSection(Base):

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>變更紀錄 Change history</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/api.js" defer></script>
+  <script src="js/nav.js" defer></script>
+  <script src="js/pages.js" defer></script>
+</head>
+<body data-page="history">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand">變更紀錄 <span class="brand-en">Change history</span></h1>
+      <div class="me" id="meBox" hidden>
+        <span class="me-name" id="meName"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">登出 Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="main" hidden>
+    <section class="card">
+      <p class="muted small">記錄每個人出席、房間、交通的每一次修改：時間、改之前與改之後、誰改的，以及當時的住宿階段。只有檢視者與管理員看得到。</p>
+      <form id="historyFilter" class="history-filter" novalidate>
+        <label class="field"><span>成員</span><select id="hMember"></select></label>
+        <label class="field"><span>類別</span><select id="hKind">
+          <option value="">全部</option><option value="attendance">出席</option><option value="room">房間</option><option value="transport">交通</option>
+        </select></label>
+        <label class="field"><span>比賽日期</span><select id="hDay"></select></label>
+        <label class="toggle"><input type="checkbox" id="hAfterBooking"> 只看「開放選房」或「鎖定」階段的變更</label>
+      </form>
+    </section>
+    <div id="historyBody"></div>
+  </main>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+</body>
+</html>

@@ -201,4 +201,20 @@ class NoticesUpdate(BaseModel):
 
 
 class RoleUpdate(BaseModel):
-    role: Literal["player", "coach", "leader"]
+    role: Literal["player", "coach", "leader", "helper"]
+
+
+class MessageIn(BaseModel):
+    recipient_id: int | None = None  # None = 所有人
+    body: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("body")
+    @classmethod
+    def clean_message(cls, v: str) -> str:
+        # 允許換行，其他控制字元不允許
+        if any(ord(c) < 32 and c not in "\n\r\t" for c in v):
+            raise ValueError("不可包含控制字元")
+        v = v.replace("\r\n", "\n").strip()
+        if not v:
+            raise ValueError("訊息不可空白")
+        return v

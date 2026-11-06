@@ -34,6 +34,7 @@ async function refresh() {
     }
     loginPanel.hidden = true;
     adminPanel.hidden = false;
+    if (!document.getElementById("sidebar")) mountNav({ member: null, is_admin: true }, "admin");
     document.getElementById("adminLogoutBtn").hidden = false;
     renderSettings();
     renderDates();
@@ -142,7 +143,7 @@ document.getElementById("memberForm").addEventListener("submit", async (event) =
     if (r) { box.value = ""; showCodes(r.created, r.skipped); }
 });
 
-const ROLE_LABELS = { player: "球員", coach: "教練", leader: "領隊" };
+const ROLE_LABELS = { player: "球員", coach: "教練", leader: "領隊", helper: "接送駕駛" };
 
 /* 身分：教練與領隊權限同一般成員，但不計入出賽球員人數 */
 function roleSelect(m) {
@@ -225,7 +226,8 @@ function renderDayPanels() {
         const c = d.counts;
         panel.append(el("h3", null, [formatDay(d.day), " ",
             el("span", { className: d.lodging ? "night-tag" : "date-sub", text: d.lodging ? "當晚住宿" : "不需住宿" })]));
-        const unfilledList = state.members.filter((m) => !(String(d.id) in m.attendance));
+        // 接送駕駛不填住宿出席，不算未填寫
+        const unfilledList = state.members.filter((m) => m.role !== "helper" && !(String(d.id) in m.attendance));
         // 出賽球員人數：去掉教練與領隊
         const going = state.members.filter((m) => ["group", "self", "day_trip"].includes(m.attendance[String(d.id)])
             && !m.not_playing.includes(d.id));  // 只住宿、不去比賽的人不算

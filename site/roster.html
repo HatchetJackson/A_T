@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>球員出席名單 Player roster</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/api.js" defer></script>
+  <script src="js/nav.js" defer></script>
+  <script src="js/pages.js" defer></script>
+</head>
+<body data-page="roster">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand">球員出席名單 <span class="brand-en">Player roster</span></h1>
+      <div class="me" id="meBox" hidden>
+        <span class="me-name" id="meName"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">登出 Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="main" hidden>
+    <p class="muted small">只列球員，不含教練、領隊與接送駕駛。只有教練、領隊、檢視者、管理員看得到。<span class="en">Players only. Visible to coaches, leaders, viewers and admins.</span></p>
+    <div id="rosterBody"></div>
+  </main>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+</body>
+</html>

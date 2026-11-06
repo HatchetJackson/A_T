@@ -17,6 +17,7 @@ async function init() {
         location.replace("./");  // 尚未登入 → 回住宿頁登入
         return;
     }
+    mountNav(session, "notices");
     if (session.member) {
         document.getElementById("meName").textContent = session.member.name;
         document.getElementById("meBox").hidden = false;
@@ -35,6 +36,8 @@ async function load() {
     }
     document.getElementById("editTools").hidden = !notices.can_edit;
     renderView();
+    // 從側邊欄「編輯注意事項」進來時直接打開編輯
+    if (location.hash === "#edit" && notices.can_edit && document.getElementById("noticeEditor").hidden) openEditor();
 }
 
 function renderView() {

@@ -6,10 +6,10 @@
   <title>比賽住宿登記 Lodging Sign-up</title>
   <link rel="stylesheet" href="css/style.css">
   <script src="js/api.js" defer></script>
-  <script src="js/payments.js" defer></script>
+  <script src="js/nav.js" defer></script>
   <script src="js/app.js" defer></script>
 </head>
-<body>
+<body data-page="lodging">
   <header class="topbar">
     <div class="topbar-inner">
       <h1 class="brand">比賽住宿登記 <span class="brand-en">Lodging Sign-up</span></h1>
@@ -22,12 +22,6 @@
   </header>
 
   <main class="container" id="main" hidden>
-    <nav class="page-tabs" aria-label="頁面 Pages">
-      <a href="./" aria-current="page">住宿 <span class="en-inline">Lodging</span></a>
-      <a href="transport.html">交通 <span class="en-inline">Transport</span></a>
-      <a href="notices.html">注意事項 <span class="en-inline">Notes</span></a>
-    </nav>
-
     <section class="hotel card" id="hotel" aria-labelledby="hotelTitle">
       <h2 class="section-label" id="hotelTitle">住宿旅館 Hotel</h2>
       <div id="hotelBody"></div>
@@ -44,11 +38,6 @@
       <div class="dates" id="dates"></div>
     </section>
 
-    <section class="card" id="paymentsPanel" aria-labelledby="payTitle" hidden>
-      <h2 id="payTitle">付款管理 <span class="en-inline">Payments</span></h2>
-      <p class="muted small">只有檢視者看得到這個區塊。標記已付款後，若之後金額變動會提醒你。<span class="en">Visible to viewers only. You will be alerted if an amount changes after it was marked as paid.</span></p>
-      <div id="paymentsBody"></div>
-    </section>
   </main>
 
   <p class="toast" id="toast" role="status" hidden></p>
