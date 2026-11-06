@@ -5,9 +5,9 @@ from sqlalchemy.orm import Session
 from . import services as sv
 from .db import Member, get_db
 from .schemas import PaidUpdate
-from .security import current_payment_manager
+from .security import current_lodging_manager
 
-router = APIRouter(prefix="/api/payments", dependencies=[Depends(current_payment_manager)])
+router = APIRouter(prefix="/api/payments", dependencies=[Depends(current_lodging_manager)])
 
 
 @router.get("")

@@ -111,11 +111,7 @@ function renderMembers() {
             el("td", { text: m.name }),
             el("td", null, [roleSelect(m)]),
             el("td", { text: m.submitted ? "✓" : "—" }),
-            el("td", null, [el("label", { className: "toggle" }, [
-                el("input", { type: "checkbox", checked: m.is_viewer, "aria-label": m.name + " 是否為檢視者",
-                    onchange: (e) => act(() => Api.post("api/admin/members/" + m.id + "/viewer", { is_viewer: e.target.checked }),
-                        e.target.checked ? m.name + " 已設為檢視者" : m.name + " 已取消檢視者") }),
-                " 檢視者"])]),
+            el("td", null, [positionControls(m)]),
             el("td", { className: "actions" }, [
                 el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "重設個人碼",
                     onclick: async () => {
@@ -143,7 +139,26 @@ document.getElementById("memberForm").addEventListener("submit", async (event) =
     if (r) { box.value = ""; showCodes(r.created, r.skipped); }
 });
 
-const ROLE_LABELS = { player: "球員", coach: "教練", leader: "領隊", helper: "接送駕駛" };
+const ROLE_LABELS = { player: "球員", coach: "教練", leader: "領隊", companion: "隨行人員", helper: "接送駕駛" };
+
+/* 職位：社長／副社長（只有管理員能設定），以及住宿負責人、交通負責人 */
+function positionControls(m) {
+    const officer = el("select", { className: "role-select", "aria-label": m.name + " 的職位" }, [
+        el("option", { value: "", text: "無職位", selected: !m.officer }),
+        el("option", { value: "president", text: "社長", selected: m.officer === "president" }),
+        el("option", { value: "vice_president", text: "副社長", selected: m.officer === "vice_president" })
+    ]);
+    const lodging = el("input", { type: "checkbox", checked: m.lodging_manager, "aria-label": m.name + " 住宿負責人" });
+    const transport = el("input", { type: "checkbox", checked: m.transport_manager, "aria-label": m.name + " 交通負責人" });
+    const save = () => act(() => Api.post("api/admin/members/" + m.id + "/positions", {
+        officer: officer.value, lodging_manager: lodging.checked, transport_manager: transport.checked
+    }), "已更新 " + m.name + " 的職位");
+    for (const x of [officer, lodging, transport]) x.addEventListener("change", save);
+    const helper = m.role === "helper";
+    if (helper) for (const x of [officer, lodging, transport]) x.disabled = true;
+    return el("div", { className: "position-controls" }, [officer,
+        el("label", { className: "toggle" }, [lodging, " 住宿"]), el("label", { className: "toggle" }, [transport, " 交通"])]);
+}
 
 /* 身分：教練與領隊權限同一般成員，但不計入出賽球員人數 */
 function roleSelect(m) {

@@ -1,6 +1,6 @@
 /* 交通頁面
  * 成員：依出席資料顯示每天需要的交通段，選擇小巴／搭車／自行前往／自己開車，查看交通費。
- * 管理員與檢視者：設定出發地、小巴、車輛，代改成員交通，管理小巴費付款，查看汽車費。
+ * 管理員、社長、副社長、交通負責人：設定出發地、車資、小巴、車輛，代改成員交通，管理小巴費付款，查看汽車費。
  * 權限一律由後端檢查；這裡只負責畫面。所有資料都用 textContent 輸出。
  */
 "use strict";
@@ -25,7 +25,7 @@ async function init() {
         return;
     }
     const page = document.body.dataset.page;
-    const canManage = session.is_admin || Boolean(session.member && session.member.is_viewer);
+    const canManage = session.is_admin || Boolean(session.member && session.member.perms.includes("transport"));
     if (page === "transport" && !session.member) { location.replace("transport-manage.html"); return; }
     if (page === "transport-manage" && !canManage) { location.replace("transport.html"); return; }
     mountNav(session, page === "transport" ? "transport" : "transportManage");
@@ -120,7 +120,7 @@ function renderDrives(view, ctx) {
     ctx.drives.append(renderMyCarEditor(view, ctx));
 }
 
-/* 駕駛自己設定可載人數與可搭乘的路段；車資由檢視者設定，這裡只顯示。
+/* 駕駛自己設定可載人數與可搭乘的路段；車資由交通負責人統一設定，這裡只顯示。
  * 已有乘客的路段不能取消（後端也會檢查）。 */
 function renderMyCarEditor(view, ctx) {
     const legs = Object.keys(view.labels);
@@ -160,12 +160,12 @@ function renderMyCarEditor(view, ctx) {
     });
     return el("details", { className: "t-more my-car-edit" }, [
         el("summary", null, ["設定我的車", el("span", { className: "en-inline", text: "Set up my car" })]),
-        el("p", { className: "small" }, [bi("勾選你可以載人的日期與路段（就算你當天沒去比賽也可以）。已有乘客的路段不能取消，需要調整請和乘客協調或聯絡檢視者。",
+        el("p", { className: "small" }, [bi("勾選你可以載人的日期與路段（就算你當天沒去比賽也可以）。已有乘客的路段不能取消，需要調整請和乘客協調或聯絡交通負責人。",
             "Tick the legs you can drive, even on days you are not competing. Legs with passengers cannot be removed.")]),
         el("div", { className: "inline-form" }, [
             el("label", { className: "field" }, [el("span", { text: "可載乘客數 Seats" }), seats]),
-            el("div", { className: "field" }, [el("span", { text: "每趟車資 Fare（由檢視者設定）" }),
-                el("strong", { className: "my-fare", text: money(view.my_car.fare) })])
+            el("div", { className: "field" }, [el("span", { text: "每人每趟車資 Fares（由交通負責人設定）" }),
+                el("strong", { className: "my-fare", text: "遠程 Long " + money(view.fares.long) + " · 近程 Short " + money(view.fares.short) })])
         ]),
         el("div", { className: "table-wrap" }, [el("table", { className: "data-table t-grid" }, [
             el("thead", null, [el("tr", null, [el("th", { text: "日期 Date" }), ...legs.map((leg) => el("th", null, [view.labels[leg].zh, el("span", { className: "en", text: view.labels[leg].en })]))])]),
@@ -196,7 +196,7 @@ function renderCosts(view, box) {
             ul.append(el("li", null, [el("span", { text: formatDay(d.day) + "（" + d.riders + " 人分攤 / " + d.riders + " riders）" }),
                 el("span", { text: money(d.share) })]));
         }
-        bus.append(ul);
+        bus.append(collapsible("明細（" + c.bus.days.length + " 天）", "Details", ul));
         if (c.bus.paid && c.bus.changed) {
             bus.append(el("p", { className: "notice" }, [bi("付款後金額有變動（已付 " + money(c.bus.paid_amount) + "），請和代墊人確認。",
                 "Amount changed after payment (paid " + money(c.bus.paid_amount) + ").")]));
@@ -210,12 +210,14 @@ function renderCosts(view, box) {
 
     // 汽車費：我要付給哪位駕駛
     if (c.car_owe.length) {
-        const owe = el("div", { className: "t-cost-block" }, [bi("搭車費（付給駕駛）", "Car fares (pay the driver)", "t-cost-k")]);
+        const oweTotal = c.car_owe.reduce((s, e) => s + e.total, 0);
+        const owe = el("div", { className: "t-cost-block" }, [el("div", { className: "cost-head" }, [
+            bi("搭車費（付給駕駛）", "Car fares (pay the driver)", "t-cost-k"), el("span", { className: "cost-total", text: money(oweTotal) })])]);
         const ul = el("ul", { className: "cost-list" });
         for (const e of c.car_owe) {
             ul.append(el("li", null, [el("span", { text: e.driver + "（" + e.rides.length + " 趟 rides）" }), el("span", { text: money(e.total) })]));
         }
-        owe.append(ul);
+        owe.append(collapsible("明細（" + c.car_owe.length + " 位駕駛）", "Details", ul));
         box.append(owe);
     }
     // 我是駕駛：可以收多少
@@ -229,7 +231,7 @@ function renderCosts(view, box) {
             ul.append(el("li", null, [el("span", { text: e.debtor + "（" + e.rides.length + " 趟 rides）" }), el("span", { text: money(e.total) })]));
         }
         if (!c.car_receive.length) ul.append(el("li", null, [el("span", { className: "muted", text: "目前沒有乘客 No passengers yet" })]));
-        rec.append(ul);
+        rec.append(c.car_receive.length ? collapsible("明細（" + c.car_receive.length + " 位乘客）", "Details", ul) : ul);
         box.append(rec);
     }
 }
@@ -325,7 +327,7 @@ function renderSummary(s) {
     return el("ul", { className: "t-summary" }, rows);
 }
 
-/* ---------- 管理員與檢視者 ---------- */
+/* ---------- 交通管理（管理員、社長、副社長、交通負責人） ---------- */
 async function loadManage() {
     try {
         manageData = await Api.get("api/transport/manage/overview");
@@ -364,7 +366,10 @@ function renderManageSettings() {
     for (const id of ["busSection", "busPaySection", "busPayerField"]) document.getElementById(id).hidden = !s.bus_enabled;
     const payer = document.getElementById("busPayer");
     payer.replaceChildren(el("option", { value: "", text: "尚未指定" }));
-    for (const m of manageData.members.filter((x) => x.is_viewer)) {
+    document.getElementById("fareLong").value = String(s.fare_long);
+    document.getElementById("fareShort").value = String(s.fare_short);
+    // 小巴代墊人：交通負責人或社長、副社長
+    for (const m of manageData.members.filter((x) => x.can_pay_bus)) {
         payer.append(el("option", { value: String(m.id), text: m.name, selected: m.id === s.bus_payer_id }));
     }
 }
@@ -374,8 +379,13 @@ document.getElementById("tSettingsForm")?.addEventListener("submit", (event) => 
     const origin = document.getElementById("originName").value.trim();
     if (!origin) { showToast("請輸入出發地名稱"); return; }
     const payer = document.getElementById("busPayer").value;
+    const fareLong = Number(document.getElementById("fareLong").value || 0);
+    const fareShort = Number(document.getElementById("fareShort").value || 0);
+    if (![fareLong, fareShort].every((n) => Number.isInteger(n) && n >= 0 && n <= 10000)) { showToast("車資請填 0–10000 的整數"); return; }
     manageAct(() => Api.put("api/transport/manage/settings", {
         origin_name: origin,
+        fare_long: fareLong,
+        fare_short: fareShort,
         transport_locked: document.getElementById("tLocked").checked,
         bus_enabled: document.getElementById("busEnabled").checked,
         bus_payer_id: payer ? Number(payer) : null
@@ -419,7 +429,6 @@ function renderCars() {
     list.replaceChildren();
     for (const car of manageData.cars) {
         const seats = el("input", { type: "number", min: 1, max: 12, value: String(car.seats), className: "price-input", "aria-label": "可載乘客數" });
-        const fare = el("input", { type: "number", min: 0, max: 10000, value: String(car.fare), className: "price-input", "aria-label": "每趟車資" });
         const on = new Set(car.legs.map((x) => x.date_id + "|" + x.leg));
         const checks = [];
         const tbody = el("tbody");
@@ -434,10 +443,10 @@ function renderCars() {
         }
         const save = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "儲存這台車" });
         save.addEventListener("click", () => {
-            const s = Number(seats.value), f = Number(fare.value);
-            if (!Number.isInteger(s) || s < 1 || s > 12 || !Number.isInteger(f) || f < 0) { showToast("請輸入正確的座位數與車資"); return; }
+            const s = Number(seats.value);
+            if (!Number.isInteger(s) || s < 1 || s > 12) { showToast("可載乘客數請填 1–12"); return; }
             manageAct(() => Api.put("api/transport/manage/cars/" + car.id, {
-                seats: s, fare: f,
+                seats: s,
                 legs: checks.filter((x) => x.checked).map((x) => ({ date_id: Number(x.dataset.date), leg: x.dataset.leg }))
             }), "已更新 " + car.driver + " 的車");
         });
@@ -448,8 +457,7 @@ function renderCars() {
         });
         list.append(el("div", { className: "car-card" }, [
             el("h3", { text: car.driver + " 的車" }),
-            el("div", { className: "inline-form" }, [el("label", { className: "field" }, [el("span", { text: "可載乘客數" }), seats]),
-                el("label", { className: "field" }, [el("span", { text: "每趟每人車資" }), fare])]),
+            el("div", { className: "inline-form" }, [el("label", { className: "field" }, [el("span", { text: "可載乘客數" }), seats])]),
             el("p", { className: "small muted", text: "勾選可搭乘的日期與路段：" }),
             el("div", { className: "table-wrap" }, [el("table", { className: "data-table t-grid" }, [
                 el("thead", null, [el("tr", null, [el("th", { text: "日期" }), ...legHeaderCells()])]), tbody])]),
@@ -463,12 +471,10 @@ document.getElementById("carForm")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const driverId = Number(document.getElementById("carDriver").value);
     const seats = Number(document.getElementById("carSeats").value);
-    const fare = Number(document.getElementById("carFare").value || 0);
     if (!driverId) { showToast("請選擇駕駛"); return; }
     if (!Number.isInteger(seats) || seats < 1 || seats > 12) { showToast("可載乘客數請填 1–12"); return; }
-    if (!Number.isInteger(fare) || fare < 0) { showToast("車資請填 0 以上的整數"); return; }
-    manageAct(() => Api.post("api/transport/manage/cars", { driver_id: driverId, seats, fare }), "已新增駕駛").then((r) => {
-        if (r) { document.getElementById("carSeats").value = ""; document.getElementById("carFare").value = ""; }
+    manageAct(() => Api.post("api/transport/manage/cars", { driver_id: driverId, seats }), "已新增駕駛").then((r) => {
+        if (r) document.getElementById("carSeats").value = "";
     });
 });
 
@@ -547,7 +553,8 @@ function renderBusPayments() {
         status.append(btn);
         tbody.append(el("tr", { className: r.paid && !r.changed ? "is-paid" : "" }, [
             el("td", { text: r.name }),
-            el("td", null, [el("div", { className: "pay-nights" }, r.days.map((d) => el("span", { text: formatDay(d.day) + "：" + money(d.share) })))]),
+            el("td", null, [r.days.length ? collapsible(r.days.length + " 天", "", el("div", { className: "pay-nights" },
+                r.days.map((d) => el("span", { text: formatDay(d.day) + "：" + money(d.share) })))) : el("span", { className: "muted", text: "—" })]),
             el("td", { className: "num", text: money(r.total) }),
             el("td", null, [status])
         ]));
@@ -575,7 +582,8 @@ function renderCarDebts() {
         const ul = el("ul", { className: "cost-list" });
         for (const e of dv.debtors) ul.append(el("li", null, [el("span", { text: e.debtor + "（" + e.rides.length + " 趟）" }), el("span", { text: money(e.total) })]));
         box.append(el("div", { className: "t-cost-block" }, [
-            el("div", { className: "cost-head" }, [el("strong", { text: dv.driver + " 可收" }), el("span", { className: "cost-total", text: money(dv.total) })]), ul]));
+            el("div", { className: "cost-head" }, [el("strong", { text: dv.driver + " 可收" }), el("span", { className: "cost-total", text: money(dv.total) })]),
+            collapsible("明細（" + dv.debtors.length + " 位乘客）", "", ul)]));
     }
 }
 

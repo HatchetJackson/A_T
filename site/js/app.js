@@ -20,7 +20,9 @@ const meName = document.getElementById("meName");
 
 let me = null;
 let sessionIsAdmin = false;
-let staffNames = new Set();  // 教練與領隊：不計入出賽球員人數
+let staffNames = new Set();  // 教練、領隊、隨行人員：不計入出賽球員人數
+let staffRoles = {};
+const STAFF_TAG = { coach: "教練 Coach", leader: "領隊 Leader", companion: "隨行 Companion" };
 let attendRequired = true;
 const openLists = {};  // 記住每個日期目前展開哪一份名單：{ dateId: "group" }
 
@@ -189,7 +191,8 @@ async function loadBoard() {
 }
 
 function renderBoard(board) {
-    staffNames = new Set(board.staff || []);
+    staffRoles = board.staff || {};
+    staffNames = new Set(Object.keys(staffRoles));
     renderHotel(board.hotel);
     renderPhase(board.phase);
     renderMyCost(board.my_cost, board.phase);
@@ -260,7 +263,7 @@ function renderMyCost(cost, phase) {
     for (const n of cost.nights) {
         list.append(el("li", null, [el("span", { text: formatDay(n.day) + " " + n.room }), el("span", { text: money(n.share) })]));
     }
-    body.append(head, list);
+    body.append(head, collapsible("明細（" + cost.nights.length + " 晚）", "Details", list));
     if (cost.paid && cost.changed) {
         body.append(el("p", { className: "notice" }, [bi("你付款後金額有變動（已付 " + money(cost.paid_amount) + "），請和負責人確認。",
             "Your amount changed after payment (paid " + money(cost.paid_amount) + "). Please check with the organizer.")]));
@@ -314,7 +317,7 @@ function renderStats(d, phase) {
             let cls = n === me.name ? "is-me" : "";
             if (markRooms) cls += roomed.has(n) ? " is-roomed" : " is-unroomed";
             ul.append(el("li", { className: cls },
-                [n, staffNames.has(n) ? el("span", { className: "staff-tag", text: "教練/領隊 Staff" }) : null,
+                [n, staffNames.has(n) ? el("span", { className: "staff-tag", text: STAFF_TAG[staffRoles[n]] || "Staff" }) : null,
                  d.lists.not_playing.includes(n) ? el("span", { className: "staff-tag rest-tag", text: "只住宿 Stay only" }) : null,
                  markRooms && !roomed.has(n) ? el("span", { className: "unroomed-tag", text: "未選房" }) : null]));
         }
@@ -338,15 +341,15 @@ function renderStats(d, phase) {
     const staff = attending.filter((n) => staffNames.has(n)).length;
     const players = el("p", { className: "player-count" }, [
         el("span", null, ["出賽球員 ", el("strong", { text: String(attending.length - staff) }), " 人"]),
-        el("span", { className: "muted", text: " · 教練/領隊 " + staff + " 人" + (rest.size ? " · 只住宿 " + rest.size + " 人" : "") }),
-        el("span", { className: "en", text: "Players " + (attending.length - staff) + " · Coaches/Leaders " + staff + (rest.size ? " · Stay only " + rest.size : "") })
+        el("span", { className: "muted", text: " · 非球員（教練、領隊、隨行）" + staff + " 人" + (rest.size ? " · 只住宿 " + rest.size + " 人" : "") }),
+        el("span", { className: "en", text: "Players " + (attending.length - staff) + " · Non-players " + staff + (rest.size ? " · Stay only " + rest.size : "") })
     ]);
     wrap.append(grid, players, panel);
     show(openLists[d.id] || null);
     return wrap;
 }
 
-/* 球員出席名單：只有教練、領隊、檢視者拿得到這份資料（後端過濾） */
+/* 球員出席名單：只有教練、領隊、負責人、社長、副社長拿得到這份資料（後端過濾） */
 function renderRoster(r) {
     const notGoing = r.absent.length + r.stay_only.length + r.unfilled.length;
     const box = el("details", { className: "roster" }, [
@@ -362,7 +365,7 @@ function renderRoster(r) {
         row("沒有去", "Not attending", r.absent, "is-not"),
         row("只住宿、不比賽", "Stay only", r.stay_only, "is-not"),
         row("未填寫", "Pending", r.unfilled, "is-pending"),
-        el("p", { className: "muted small", text: "只列球員，不含教練與領隊。只有教練、領隊、檢視者看得到。" }));
+        el("p", { className: "muted small", text: "只列球員，不含教練、領隊與隨行人員。只有教練、領隊、負責人與社長、副社長看得到。" }));
     return box;
 }
 

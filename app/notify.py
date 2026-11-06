@@ -2,7 +2,7 @@
 只依賴資料表，避免和其他模組互相 import。"""
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .db import Car, CompetitionDate, Member, Message
@@ -19,10 +19,12 @@ def send(db: Session, recipient_id: int | None, body: str, sender: str = "系統
                    sender_member_id=sender_member_id, recipient_id=recipient_id, body=body[:1000]))
 
 
-def to_viewers(db: Session, body: str, except_id: int | None = None):
-    for vid in db.scalars(select(Member.id).where(Member.is_viewer.is_(True))):
-        if vid != except_id:
-            send(db, vid, body)
+def to_managers(db: Session, kind: str, body: str):
+    """通知負責的人：kind 為 lodging（住宿負責人）或 transport（交通負責人）；社長、副社長都會收到。"""
+    flag = Member.lodging_manager if kind == "lodging" else Member.transport_manager
+    q = select(Member.id).where(or_(flag.is_(True), Member.officer.in_(("president", "vice_president"))))
+    for mid in db.scalars(q):
+        send(db, mid, body)
 
 
 def driver_of(db: Session, car_id: int | None) -> int | None:

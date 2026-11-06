@@ -12,7 +12,7 @@ from . import transport as tp
 from .db import (Assignment, Attendance, Car, CarLeg, CompetitionDate, Member,
                  MinibusDay, MinibusLeg, Room, RoomType, TransportChoice, get_db)
 from .schemas import (DateRangeCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
-                      RoomTypeCreate, RoomTypePrice, SettingsUpdate, ViewerUpdate,
+                      RoomTypeCreate, RoomTypePrice, SettingsUpdate, PositionsUpdate,
                       AssignMember, ReserveRoom, RoleUpdate)
 from .security import current_admin, generate_code, hash_code
 
@@ -37,7 +37,8 @@ def overview(db: Session = Depends(get_db)):
         "dates": [{"id": d.id, "day": d.day.isoformat(), "lodging": d.id in lodging,
                    "counts": sv.date_counts(db, d.id, sum(1 for m in members if m.role != "helper")),
                    "rooms": sv.rooms_with_occupants(db, d.id)} for d in ds],
-        "members": [{"id": m.id, "name": m.name, "submitted": m.submitted, "is_viewer": m.is_viewer,
+        "members": [{"id": m.id, "name": m.name, "submitted": m.submitted, "officer": m.officer,
+                     "lodging_manager": m.lodging_manager, "transport_manager": m.transport_manager,
                      "role": m.role, "not_playing": rest.get(m.id, []),
                      "attendance": att.get(m.id, {})} for m in members],
         "room_types": [{"id": t.id, "name": t.name, "capacity": t.capacity, "price": t.price,
@@ -193,15 +194,14 @@ def set_role(member_id: int, body: RoleUpdate, db: Session = Depends(get_db)):
     return {"ok": True}
 
 
-@router.post("/members/{member_id}/viewer")
-def set_viewer(member_id: int, body: ViewerUpdate, db: Session = Depends(get_db)):
+@router.post("/members/{member_id}/positions")
+def set_positions(member_id: int, body: PositionsUpdate, db: Session = Depends(get_db)):
+    """管理員設定職位：社長、副社長，以及住宿／交通負責人。"""
     m = db.get(Member, member_id)
     if m is None:
         raise HTTPException(status_code=404, detail="找不到成員")
-    m.is_viewer = body.is_viewer
-    st = sv.settings(db)
-    if not body.is_viewer and st.bus_payer_id == m.id:
-        st.bus_payer_id = None  # 小巴代墊人必須是檢視者
+    m.officer, m.lodging_manager, m.transport_manager = body.officer, body.lodging_manager, body.transport_manager
+    sv.clear_bus_payer_if_ineligible(db, m)
     db.commit()
     return {"ok": True}
 

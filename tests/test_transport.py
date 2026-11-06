@@ -59,7 +59,8 @@ def test_transport(admin):
     assert cs["T_Stay"].put(f"/api/transport/manage/minibus/{mon}", json={"price": 3000, "legs": ["to_venue"]}).status_code == 403
 
     # 管理員設定：出發地名稱、小巴週一兩段、駕駛一台車（1 個座位、每趟 100）
-    assert admin.put("/api/transport/manage/settings", json={"origin_name": "暨大", "transport_locked": False, "bus_enabled": True}).status_code == 200
+    assert admin.put("/api/transport/manage/settings", json={"origin_name": "暨大", "transport_locked": False, "bus_enabled": True,
+                     "fare_long": 100, "fare_short": 30}).status_code == 200
     assert admin.put(f"/api/transport/manage/minibus/{mon}",
                      json={"price": 3000, "capacity": 2, "legs": ["to_venue", "to_home", "to_lodging"]}).status_code == 200
     assert admin.post("/api/transport/manage/cars", json={"driver_id": made["T_Driver"]["id"], "seats": 1, "fare": 100}).status_code == 200
@@ -99,9 +100,9 @@ def test_transport(admin):
     assert v["costs"]["receive_total"] == 200 and v["costs"]["car_receive"][0]["debtor"] == "T_Day"
 
     # 檢視者可管理；代墊人必須是檢視者
-    assert admin.put("/api/transport/manage/settings", json={"origin_name": "暨大", "bus_enabled": True, "bus_payer_id": made["T_Boss"]["id"]}).status_code == 422
-    admin.post(f"/api/admin/members/{made['T_Boss']['id']}/viewer", json={"is_viewer": True})
-    assert cs["T_Boss"].put("/api/transport/manage/settings", json={"origin_name": "暨大", "bus_enabled": True, "bus_payer_id": made["T_Boss"]["id"]}).status_code == 200
+    assert admin.put("/api/transport/manage/settings", json={"origin_name": "暨大", "bus_enabled": True, "fare_long": 100, "bus_payer_id": made["T_Boss"]["id"]}).status_code == 422
+    admin.post(f"/api/admin/members/{made['T_Boss']['id']}/positions", json={"officer": "", "lodging_manager": True, "transport_manager": True})
+    assert cs["T_Boss"].put("/api/transport/manage/settings", json={"origin_name": "暨大", "bus_enabled": True, "fare_long": 100, "bus_payer_id": made["T_Boss"]["id"]}).status_code == 200
     ov = cs["T_Boss"].get("/api/transport/manage/overview").json()
     row = next(r for r in ov["bus_payments"]["rows"] if r["name"] == "T_Stay")
     assert row["total"] == 1500 and ov["bus_payments"]["payer"] == "T_Boss"
@@ -181,7 +182,8 @@ def test_stay_only_bus_toggle_driver_schedule(admin):
     assert leg["choice"] is None  # 關閉後原本的小巴選擇自動清除
 
     # 晚上才來載人的駕駛：本人沒去比賽，也能開放路段給別人搭，並看到自己的行程
-    admin.post("/api/transport/manage/cars", json={"driver_id": made["S_Night"]["id"], "seats": 3, "fare": 80})
+    admin.put("/api/transport/manage/settings", json={"origin_name": "學校", "bus_enabled": False, "fare_long": 80, "fare_short": 30})
+    admin.post("/api/transport/manage/cars", json={"driver_id": made["S_Night"]["id"], "seats": 3})
     car = next(c for c in admin.get("/api/transport/manage/overview").json()["cars"] if c["driver"] == "S_Night")
     admin.put(f"/api/transport/manage/cars/{car['id']}", json={"seats": 3, "fare": 80, "legs": [{"date_id": tue, "leg": "to_home"}]})
     assert cs["S_Player"].put("/api/transport/choice", json={"date_id": tue, "leg": "to_home", "kind": "car", "car_id": car["id"]}).status_code == 200
@@ -215,7 +217,8 @@ def test_lodging_to_origin_and_shuttle_driver(admin):
     assert day(v, tue)["attending"] is False and "L_Leave" in day(v, tue)["not_going"]
     assert v["labels"]["lodging_to_origin"]["en"] == "Lodging → Origin"
 
-    admin.post("/api/transport/manage/cars", json={"driver_id": made["L_Shuttle"]["id"], "seats": 2, "fare": 50})
+    admin.put("/api/transport/manage/settings", json={"origin_name": "學校", "fare_long": 50, "fare_short": 20})
+    admin.post("/api/transport/manage/cars", json={"driver_id": made["L_Shuttle"]["id"], "seats": 2})
     car = next(c for c in admin.get("/api/transport/manage/overview").json()["cars"] if c["driver"] == "L_Shuttle")
     admin.put(f"/api/transport/manage/cars/{car['id']}", json={"seats": 2, "fare": 50, "legs": [
         {"date_id": mon, "leg": "origin_to_lodging"}, {"date_id": tue, "leg": "lodging_to_origin"}]})
@@ -239,16 +242,18 @@ def test_driver_edits_own_car(admin):
 
     # 不是駕駛不能改
     assert cs["D_Other"].put("/api/transport/my-car", json={"seats": 3, "legs": []}).status_code == 403
-    admin.post("/api/transport/manage/cars", json={"driver_id": made["D_Driver"]["id"], "seats": 2, "fare": 120})
+    admin.put("/api/transport/manage/settings", json={"origin_name": "學校", "fare_long": 120, "fare_short": 40})
+    admin.post("/api/transport/manage/cars", json={"driver_id": made["D_Driver"]["id"], "seats": 2})
     # 駕駛自己開放兩段、改成 3 人
     r = cs["D_Driver"].put("/api/transport/my-car", json={"seats": 3, "legs": [
         {"date_id": did, "leg": "to_venue"}, {"date_id": did, "leg": "to_home"}]})
     assert r.status_code == 200
     car = next(c for c in admin.get("/api/transport/manage/overview").json()["cars"] if c["driver"] == "D_Driver")
-    assert car["seats"] == 3 and car["fare"] == 120 and len(car["legs"]) == 2
-    # 車資欄位會被忽略（只有檢視者能改）
+    assert car["seats"] == 3 and len(car["legs"]) == 2
+    # 駕駛送出車資欄位會被忽略，也不能改統一車資（只有交通負責人能改）
     cs["D_Driver"].put("/api/transport/my-car", json={"seats": 3, "fare": 1, "legs": car["legs"]})
-    assert next(c for c in admin.get("/api/transport/manage/overview").json()["cars"] if c["driver"] == "D_Driver")["fare"] == 120
+    assert cs["D_Driver"].put("/api/transport/manage/settings", json={"origin_name": "學校", "fare_long": 1}).status_code == 403
+    assert admin.get("/api/transport/manage/overview").json()["settings"]["fare_long"] == 120
 
     # 有乘客的路段不能自己取消，也不能把人數降到少於乘客數
     assert cs["D_Rider"].put("/api/transport/choice", json={"date_id": did, "leg": "to_venue", "kind": "car", "car_id": car["id"]}).status_code == 200

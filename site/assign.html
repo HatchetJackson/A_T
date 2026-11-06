@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>幹部指派 Assign managers</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/api.js" defer></script>
+  <script src="js/nav.js" defer></script>
+  <script src="js/pages.js" defer></script>
+</head>
+<body data-page="assign">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand">幹部指派 <span class="brand-en">Assign managers</span></h1>
+      <div class="me" id="meBox" hidden>
+        <span class="me-name" id="meName"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">登出 Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="main" hidden>
+    <section class="card">
+      <h2>指派住宿負責人與交通負責人</h2>
+      <p class="muted small">勾選後立即生效，同一個人可以同時擔任兩種負責人。住宿負責人管理住宿付款、查看住宿相關的變更與通知；交通負責人管理交通、設定車資、可擔任小巴代墊人。社長、副社長由管理員在管理頁指定；接送駕駛不是社員，不能擔任負責人。</p>
+      <div id="assignBody"></div>
+    </section>
+  </main>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+</body>
+</html>

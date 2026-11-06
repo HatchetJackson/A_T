@@ -18,10 +18,10 @@ from .db import (LEGS, Car, CarLeg, CompetitionDate, Member, MinibusDay,
                  MinibusLeg, TransportChoice, get_db)
 from .schemas import (BusPaidUpdate, CarCreate, CarUpdate, ManagedChoice, MyCarUpdate,
                       MinibusUpdate, TransportChoiceIn, TransportSettings)
-from .security import current_member, current_payment_manager
+from .security import current_member, current_transport_manager, perms_of
 
 router = APIRouter(prefix="/api/transport")
-manage = APIRouter(prefix="/api/transport/manage", dependencies=[Depends(current_payment_manager)])
+manage = APIRouter(prefix="/api/transport/manage", dependencies=[Depends(current_transport_manager)])
 
 KIND_ZH = {"minibus": "小巴", "car": "搭車", "self": "自行前往", "drive": "自己開車"}
 
@@ -97,7 +97,7 @@ def build_view(db: Session, member: Member) -> dict:
                     continue
                 used = len(used_car.get((car.id,) + key, []))
                 options.append({"kind": "car", "car_id": car.id, "driver": names[car.driver_id],
-                                "seats": car.seats, "used": used, "fare": car.fare})
+                                "seats": car.seats, "used": used, "fare": tp.fare_for(s, leg)})
             options.append({"kind": "self"})
             bucket = by_leg.get(key, {"minibus": [], "self": [], "cars": {}})
             chosen = {m for m in riders_all if (m, d.id, leg) in
@@ -143,7 +143,8 @@ def build_view(db: Session, member: Member) -> dict:
         "origin": s.origin_name,
         "locked": s.transport_locked,
         "labels": tp.leg_labels(s.origin_name),
-        "my_car": {"id": my_car.id, "seats": my_car.seats, "fare": my_car.fare} if my_car else None,
+        "my_car": {"id": my_car.id, "seats": my_car.seats} if my_car else None,
+        "fares": {"long": s.fare_long, "short": s.fare_short},
         "dates": days,
         "costs": {
             "bus": {**bus, "payer": names.get(s.bus_payer_id) if s.bus_payer_id else None,
@@ -187,7 +188,7 @@ def log_choice(db: Session, member_id: int, date_id: int, leg: str, before: str,
         if d:
             nt.send(db, d, f"【搭車】{member.name} 選擇搭你的車：{where}。")
     if (before_kind == "minibus") != (after_kind == "minibus"):
-        nt.to_viewers(db, f"【小巴】{member.name} {'加入' if after_kind == 'minibus' else '退出'}小巴：{where}。")
+        nt.to_managers(db, "transport", f"【小巴】{member.name} {'加入' if after_kind == 'minibus' else '退出'}小巴：{where}。")
 
 
 def apply_choice(db: Session, member_id: int, date_id: int, leg: str, kind: str, car_id: int | None,
@@ -249,7 +250,7 @@ def apply_choice(db: Session, member_id: int, date_id: int, leg: str, kind: str,
 @router.get("")
 def my_transport(member: Member = Depends(current_member), db: Session = Depends(get_db)):
     view = build_view(db, member)
-    view["is_viewer"] = member.is_viewer
+    view["perms"] = sorted(perms_of(member))
     return view
 
 
@@ -334,7 +335,7 @@ def overview(db: Session = Depends(get_db)):
                                   "legs": [leg for leg in LEGS if (d.id, leg) in bus_legs]},
                       "undecided": sorted(set(undecided))})
     cars = [{"id": c.id, "driver_id": c.driver_id, "driver": names[c.driver_id], "seats": c.seats,
-             "fare": c.fare, "legs": [{"date_id": dl, "leg": lg} for (cid, dl, lg) in sorted(car_legs) if cid == c.id]}
+             "legs": [{"date_id": dl, "leg": lg} for (cid, dl, lg) in sorted(car_legs) if cid == c.id]}
             for c in db.scalars(select(Car).order_by(Car.id))]
     bus = tp.bus_fees(db, choices)
     bus_rows = [{"member_id": m.id, "name": m.name, **bus.get(m.id, {"total": 0, "days": []}),
@@ -349,10 +350,12 @@ def overview(db: Session = Depends(get_db)):
         dv["total"] += e["total"]
     return {
         "settings": {"origin_name": s.origin_name, "transport_locked": s.transport_locked,
-                     "bus_payer_id": s.bus_payer_id, "bus_enabled": s.bus_enabled},
+                     "bus_payer_id": s.bus_payer_id, "bus_enabled": s.bus_enabled,
+                     "fare_long": s.fare_long, "fare_short": s.fare_short},
         "labels": tp.leg_labels(s.origin_name),
         "legs": list(LEGS),
-        "members": [{"id": m.id, "name": m.name, "is_viewer": m.is_viewer, "role": m.role} for m in members],
+        "members": [{"id": m.id, "name": m.name, "role": m.role,
+                     "can_pay_bus": "transport" in perms_of(m)} for m in members],
         "dates": dates,
         "cars": cars,
         "bus_payments": {"rows": bus_rows, "payer": names.get(s.bus_payer_id) if s.bus_payer_id else None,
@@ -397,10 +400,14 @@ def update_settings(body: TransportSettings, db: Session = Depends(get_db)):
     s = sv.settings(db)
     if body.bus_payer_id is not None:
         payer = db.get(Member, body.bus_payer_id)
-        if payer is None or not payer.is_viewer:
-            raise HTTPException(status_code=422, detail="代墊人必須是檢視者")
+        if payer is None or "transport" not in perms_of(payer):
+            raise HTTPException(status_code=422, detail="代墊人必須是交通負責人或社長、副社長")
     s.origin_name, s.transport_locked, s.bus_payer_id = body.origin_name, body.transport_locked, body.bus_payer_id
     s.bus_enabled = body.bus_enabled
+    if body.fare_long is not None:
+        s.fare_long = body.fare_long
+    if body.fare_short is not None:
+        s.fare_short = body.fare_short
     db.flush()
     tp.prune(db)  # 關閉小巴後，原本選小巴的人變回未選擇
     db.commit()
@@ -427,7 +434,7 @@ def update_minibus(date_id: int, body: MinibusUpdate, db: Session = Depends(get_
 def add_car(body: CarCreate, db: Session = Depends(get_db)):
     if db.get(Member, body.driver_id) is None:
         raise HTTPException(status_code=404, detail="找不到成員")
-    db.add(Car(driver_id=body.driver_id, seats=body.seats, fare=body.fare))
+    db.add(Car(driver_id=body.driver_id, seats=body.seats))
     try:
         db.commit()
     except IntegrityError:
@@ -442,7 +449,7 @@ def update_car(car_id: int, body: CarUpdate, db: Session = Depends(get_db)):
     if car is None:
         raise HTTPException(status_code=404, detail="找不到車輛")
     valid_dates = {d.id for d in sv.dates(db)}
-    car.seats, car.fare = body.seats, body.fare
+    car.seats = body.seats
     db.execute(delete(CarLeg).where(CarLeg.car_id == car_id))
     for item in {(x.date_id, x.leg) for x in body.legs}:
         if item[0] in valid_dates:

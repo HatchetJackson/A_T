@@ -196,3 +196,9 @@ function dayPager(dates, renderDay, options) {
     show(idx);
     return wrap;
 }
+
+/* 可展開的明細：預設收合，點「明細」才展開，避免畫面太擠 */
+function collapsible(zh, en, content, className) {
+    return el("details", { className: "fold " + (className || "") }, [
+        el("summary", null, [zh, en ? el("span", { className: "en-inline", text: en }) : null]), content]);
+}

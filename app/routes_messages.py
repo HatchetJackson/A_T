@@ -15,7 +15,7 @@ from . import notify as nt
 from .config import ADMIN_EMAILS
 from .db import Member, Message, MessageRead, get_db
 from .schemas import MessageIn
-from .security import check_csrf
+from .security import check_csrf, perms_of, position_label
 
 router = APIRouter(prefix="/api/messages")
 
@@ -35,7 +35,7 @@ def _who(request: Request, db: Session) -> tuple[bool, Member | None]:
 
 
 def _can_send(is_admin: bool, member: Member | None) -> bool:
-    return is_admin or bool(member and (member.is_viewer or member.role == "coach"))
+    return is_admin or bool(member and (perms_of(member) or member.role == "coach"))
 
 
 def _visible(member: Member | None, is_admin: bool):
@@ -110,7 +110,7 @@ def send_message(body: MessageIn, request: Request, db: Session = Depends(get_db
     if body.recipient_id is not None and db.get(Member, body.recipient_id) is None:
         raise HTTPException(status_code=404, detail="找不到收件人 / Recipient not found")
     if member and not is_admin:
-        role = "教練" if member.role == "coach" and not member.is_viewer else "檢視者"
+        role = position_label(member) or "教練"
         sender = f"{role} {member.name}"
     else:
         sender = "管理員"

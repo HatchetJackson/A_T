@@ -469,3 +469,11 @@ body.sidebar-open .sidebar-backdrop { display: block; }
 .msg-new { font-size: .7rem; font-weight: 800; color: #fff; background: #e2552b; padding: .05rem .4rem; border-radius: 999px; }
 .msg-time { margin-left: auto; font-size: .8rem; color: var(--muted); }
 .msg-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+
+/* ---- 可展開明細 ---- */
+.fold > summary { cursor: pointer; font-size: .85rem; color: var(--brand); font-weight: 600; list-style: revert; padding: 2px 0; }
+.fold[open] > summary { margin-bottom: 6px; }
+.pay-table .fold > summary { font-size: .82rem; }
+.position-controls { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.fare-row .field small { display: block; font-weight: 400; }
+@media print { .fold > summary { display: none; } }

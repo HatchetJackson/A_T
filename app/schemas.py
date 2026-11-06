@@ -90,6 +90,19 @@ class ViewerUpdate(BaseModel):
     is_viewer: bool
 
 
+class PositionsUpdate(BaseModel):
+    """管理員設定：社長／副社長（officer）與兩種負責人。"""
+    officer: Literal["", "president", "vice_president"] = ""
+    lodging_manager: bool = False
+    transport_manager: bool = False
+
+
+class ManagersUpdate(BaseModel):
+    """社長、副社長指派負責人。"""
+    lodging_manager: bool = False
+    transport_manager: bool = False
+
+
 class PaidUpdate(BaseModel):
     paid: bool
 
@@ -140,6 +153,9 @@ class TransportSettings(BaseModel):
     transport_locked: bool = False
     bus_enabled: bool = False
     bus_payer_id: int | None = None
+    # 車資（每人每趟）：遠程＝出發地 ↔ 場地／住宿處；近程＝住宿處 ↔ 場地。不傳就維持原值
+    fare_long: int | None = Field(default=None, ge=0, le=10000)
+    fare_short: int | None = Field(default=None, ge=0, le=10000)
     _c = field_validator("origin_name")(_clean)
 
 
@@ -162,7 +178,7 @@ class CarLegIn(BaseModel):
 
 class CarUpdate(BaseModel):
     seats: int = Field(ge=1, le=12)
-    fare: int = Field(ge=0, le=10000)
+    fare: int = Field(default=0, ge=0, le=10000)  # 已停用：車資改為統一的遠程／近程價格
     legs: list[CarLegIn] = Field(default_factory=list, max_length=400)
 
 
@@ -201,7 +217,7 @@ class NoticesUpdate(BaseModel):
 
 
 class RoleUpdate(BaseModel):
-    role: Literal["player", "coach", "leader", "helper"]
+    role: Literal["player", "coach", "leader", "helper", "companion"]
 
 
 class MessageIn(BaseModel):

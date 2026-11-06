@@ -9,39 +9,58 @@ const NAV_ITEMS = {
     lodging: { href: "./", zh: "住宿", en: "Lodging", icon: "🛏" },
     transport: { href: "transport.html", zh: "交通", en: "Transport", icon: "🚐" },
     notices: { href: "notices.html", zh: "注意事項", en: "Notes", icon: "📋" },
-    manual: { href: "manual.html", zh: "使用說明", en: "Guide", icon: "❓" },
     messages: { href: "messages.html", zh: "通知", en: "Messages", icon: "🔔" },
     payments: { href: "payments.html", zh: "住宿付款管理", en: "Lodging payments", icon: "💰" },
     transportManage: { href: "transport-manage.html", zh: "交通管理", en: "Transport admin", icon: "🛠" },
     history: { href: "history.html", zh: "變更紀錄", en: "Change history", icon: "🕘" },
     roster: { href: "roster.html", zh: "球員出席名單", en: "Player roster", icon: "👥" },
     editNotices: { href: "notices.html#edit", zh: "編輯注意事項", en: "Edit notes", icon: "✏️" },
+    assign: { href: "assign.html", zh: "幹部指派", en: "Assign managers", icon: "🧭" },
     driving: { href: "transport.html#myDrives", zh: "我的開車行程", en: "My driving", icon: "🚗" },
-    admin: { href: "admin.html", zh: "管理頁", en: "Admin", icon: "⚙️" }
+    admin: { href: "admin.html", zh: "管理頁", en: "Admin", icon: "⚙️" },
+    // 每個區塊各自的使用說明
+    guideMember: { href: "manual.html?guide=member", zh: "使用說明", en: "Guide", icon: "❓" },
+    guideHelper: { href: "manual.html?guide=helper", zh: "使用說明", en: "Guide", icon: "❓" },
+    guideDriver: { href: "manual.html?guide=driver", zh: "駕駛說明", en: "Driver guide", icon: "❓" },
+    guideCoach: { href: "manual.html?guide=coach", zh: "教練／領隊說明", en: "Coach guide", icon: "❓" },
+    guideOfficer: { href: "manual.html?guide=officer", zh: "社長／副社長說明", en: "Officer guide", icon: "❓" },
+    guideLodging: { href: "manual.html?guide=lodging", zh: "住宿負責人說明", en: "Lodging guide", icon: "❓" },
+    guideTransport: { href: "manual.html?guide=transport", zh: "交通負責人說明", en: "Transport guide", icon: "❓" }
 };
 
-const ROLE_NAMES = { player: "球員 Player", coach: "教練 Coach", leader: "領隊 Leader", helper: "接送駕駛 Helper driver" };
+const ROLE_NAMES = { player: "球員 Player", coach: "教練 Coach", leader: "領隊 Leader", helper: "接送駕駛 Helper driver",
+    companion: "隨行人員 Companion" };
+const OFFICER_NAMES = { president: "社長 President", vice_president: "副社長 Vice president" };
 
-/* 依身分決定要顯示哪些區塊 */
+/* 依身分與職位決定要顯示哪些區塊（後端仍會再檢查權限） */
 function navSections(session) {
     const m = session.member;
     const sections = [];
     if (m) {
-        const general = m.role === "helper" ? ["messages", "transport", "notices", "manual"]
-            : ["messages", "lodging", "transport", "notices", "manual"];
-        sections.push({ zh: "一般功能", en: "General", items: general });
-        if (m.is_driver || m.role === "helper") sections.push({ zh: "駕駛", en: "Driver", items: ["driving"] });
+        const helper = m.role === "helper";
+        sections.push({ zh: "一般功能", en: "General", items: helper
+            ? ["messages", "transport", "notices", "guideHelper"]
+            : ["messages", "lodging", "transport", "notices", "guideMember"] });
+        if (m.is_driver && !helper) sections.push({ zh: "駕駛", en: "Driver", items: ["driving", "guideDriver"] });
+        if (helper) sections.push({ zh: "駕駛", en: "Driver", items: ["driving"] });
         if (m.role === "coach" || m.role === "leader") {
-            sections.push({ zh: m.role === "coach" ? "教練" : "領隊", en: m.role === "coach" ? "Coach" : "Leader", items: ["roster"] });
+            sections.push({ zh: m.role === "coach" ? "教練" : "領隊", en: m.role === "coach" ? "Coach" : "Leader", items: ["roster", "guideCoach"] });
         }
-        if (m.is_viewer) {
-            sections.push({ zh: "檢視者", en: "Viewer", items: ["payments", "transportManage", "history", "roster", "editNotices"] });
+        if (m.officer) {
+            sections.push({ zh: m.officer === "president" ? "社長" : "副社長", en: m.officer === "president" ? "President" : "Vice president",
+                items: ["assign", "payments", "transportManage", "history", "roster", "editNotices", "guideOfficer"] });
+        }
+        if (m.lodging_manager) {
+            sections.push({ zh: "住宿負責人", en: "Lodging manager", items: ["payments", "history", "roster", "editNotices", "guideLodging"] });
+        }
+        if (m.transport_manager) {
+            sections.push({ zh: "交通負責人", en: "Transport manager", items: ["transportManage", "history", "editNotices", "guideTransport"] });
         }
     }
     if (session.is_admin) {
-        sections.push({ zh: "管理員", en: "Admin", items: ["admin", "messages", "transportManage", "payments", "history", "roster", "notices"] });
+        sections.push({ zh: "管理員", en: "Admin", items: ["admin", "messages", "assign", "transportManage", "payments", "history", "roster", "notices"] });
     }
-    // 同一個功能只出現一次（例如同時是領隊與檢視者時，球員出席名單只列在領隊區塊）
+    // 同一個功能只出現一次（例如社長兼住宿負責人時，住宿付款管理只列在社長區塊）
     const seen = new Set();
     for (const sec of sections) {
         sec.items = sec.items.filter((k) => !seen.has(NAV_ITEMS[k].href) && seen.add(NAV_ITEMS[k].href));
@@ -59,7 +78,9 @@ function mountNav(session, current) {
     const m = session.member;
     if (m) {
         const tags = [ROLE_NAMES[m.role] || ""];
-        if (m.is_viewer) tags.push("檢視者 Viewer");
+        if (m.officer) tags.push(OFFICER_NAMES[m.officer]);
+        if (m.lodging_manager) tags.push("住宿負責人");
+        if (m.transport_manager) tags.push("交通負責人");
         if (m.is_driver && m.role !== "helper") tags.push("駕駛 Driver");
         aside.append(el("div", { className: "side-user" }, [el("strong", { text: m.name }), el("span", { className: "side-roles", text: tags.join(" · ") })]));
     } else if (session.is_admin) {
@@ -74,7 +95,9 @@ function mountNav(session, current) {
                 el("span", null, [it.zh, el("span", { className: "en", text: it.en })]),
                 key === "messages" ? el("span", { className: "side-badge", id: "msgBadge", hidden: true }) : null
             ]);
-            if (key === current) a.setAttribute("aria-current", "page");
+            if (key === current || (current === "manual" && it.href === "manual.html" + location.search)) {
+                a.setAttribute("aria-current", "page");
+            }
             a.addEventListener("click", closeSidebar);
             list.append(el("li", null, [a]));
         }

@@ -175,6 +175,15 @@ def player_roster(db: Session, date_id: int) -> dict:
     return out
 
 
+def clear_bus_payer_if_ineligible(db: Session, member: Member):
+    """小巴代墊人必須有交通權限；職位被取消時自動清除。"""
+    from .security import perms_of
+    st = settings(db)
+    if st.bus_payer_id == member.id and "transport" not in perms_of(member):
+        st.bus_payer_id = None
+
+
 def can_see_roster(member: Member) -> bool:
     """球員出席名單只給檢視者、教練、領隊（管理員另在管理頁看）。"""
-    return member.is_viewer or member.role in ("coach", "leader")
+    from .security import perms_of
+    return bool(perms_of(member)) or member.role in ("coach", "leader")

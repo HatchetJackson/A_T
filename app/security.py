@@ -125,32 +125,81 @@ def current_admin(request: Request) -> str:
     return email
 
 
+ALL_PERMS = frozenset({"officer", "lodging", "transport"})
+PERM_ZH = {"officer": "社長或副社長", "lodging": "住宿負責人", "transport": "交通負責人"}
+
+
+def perms_of(member: Member | None) -> set[str]:
+    """成員的管理權限：officer（社長、副社長）、lodging（住宿負責人）、transport（交通負責人）。
+    社長、副社長同時擁有住宿與交通權限。"""
+    if member is None:
+        return set()
+    p = set()
+    if member.officer in ("president", "vice_president"):
+        p |= ALL_PERMS
+    if member.lodging_manager:
+        p.add("lodging")
+    if member.transport_manager:
+        p.add("transport")
+    return p
+
+
+def position_label(member: Member) -> str:
+    """顯示用的職位名稱（發訊息、變更紀錄的「修改者」）。"""
+    if member.officer == "president":
+        return "社長"
+    if member.officer == "vice_president":
+        return "副社長"
+    parts = []
+    if member.lodging_manager:
+        parts.append("住宿負責人")
+    if member.transport_manager:
+        parts.append("交通負責人")
+    return "、".join(parts)
+
+
+def _session_member(request: Request, db: Session) -> Member | None:
+    mid = request.session.get("member_id")
+    member = db.get(Member, mid) if mid is not None else None
+    if member is None or member.token_version != request.session.get("member_ver"):
+        return None
+    return member
+
+
 def current_member_or_admin(request: Request, db: Session = Depends(get_db)) -> dict:
     """唯讀頁面（例如注意事項）：成員或管理員都可以看。"""
     from .config import ADMIN_EMAILS
 
     email = request.session.get("admin_email")
     if email and email in ADMIN_EMAILS:
-        return {"admin": True, "viewer": True}
-    mid = request.session.get("member_id")
-    member = db.get(Member, mid) if mid is not None else None
-    if member is None or member.token_version != request.session.get("member_ver"):
+        return {"admin": True, "perms": set(ALL_PERMS), "member": None}
+    member = _session_member(request, db)
+    if member is None:
         raise HTTPException(status_code=401, detail="請先登入 / Please log in")
-    return {"admin": False, "viewer": member.is_viewer}
+    return {"admin": False, "perms": perms_of(member), "member": member}
 
 
-def current_payment_manager(request: Request, db: Session = Depends(get_db)) -> str:
-    """付款資料只給管理員或「檢視者」成員。每次請求都重新查資料庫，取消檢視者後立即失效。"""
-    from .config import ADMIN_EMAILS
+def manager_dependency(required: str | None):
+    """建立權限檢查：required 為 lodging／transport／officer，None 代表任何一種負責人或社長、副社長。
+    每次請求都重新查資料庫，取消職位後立即失效。"""
+    def dep(request: Request, db: Session = Depends(get_db)) -> dict:
+        from .config import ADMIN_EMAILS
 
-    email = request.session.get("admin_email")
-    if email and email in ADMIN_EMAILS:
+        email = request.session.get("admin_email")
+        if email and email in ADMIN_EMAILS:
+            check_csrf(request)
+            return {"admin": True, "perms": set(ALL_PERMS), "member": None}
+        member = _session_member(request, db)
+        perms = perms_of(member)
+        if (required and required not in perms) or (not required and not perms):
+            need = PERM_ZH.get(required, "負責人或社長、副社長")
+            raise HTTPException(status_code=403, detail=f"需要{need}權限 / Permission required")
         check_csrf(request)
-        return "admin"
-    mid = request.session.get("member_id")
-    member = db.get(Member, mid) if mid is not None else None
-    if (member is None or member.token_version != request.session.get("member_ver")
-            or not member.is_viewer):
-        raise HTTPException(status_code=403, detail="需要檢視者權限 / Viewer permission required")
-    check_csrf(request)
-    return "viewer"
+        return {"admin": False, "perms": perms, "member": member}
+    return dep
+
+
+current_lodging_manager = manager_dependency("lodging")
+current_transport_manager = manager_dependency("transport")
+current_officer = manager_dependency("officer")
+current_any_manager = manager_dependency(None)

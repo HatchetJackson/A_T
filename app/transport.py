@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from . import notify as nt
 from . import services as sv
-from .db import (LEGS, Attendance, Car, CarLeg, Member, MinibusDay, MinibusLeg,
+from .db import (LEGS, SHORT_LEGS, Attendance, Car, CarLeg, Member, MinibusDay, MinibusLeg,
                  TransportChoice)
 
 STAY_MODES = ("group", "self")
@@ -166,10 +166,16 @@ def bus_fees(db: Session, choices: list[TransportChoice]) -> dict[int, dict]:
     return out
 
 
+def fare_for(st, leg: str) -> int:
+    """車資依路段遠近：住宿處 ↔ 場地為近程，其餘（出發地相關）為遠程。所有駕駛同一價格。"""
+    return st.fare_short if leg in SHORT_LEGS else st.fare_long
+
+
 def car_debts(db: Session, choices: list[TransportChoice]) -> list[dict]:
     """汽車費：每位乘客每搭一趟付固定車資給駕駛。回傳 (乘客, 駕駛) 的彙總。"""
     cars = {c.id: c for c in db.scalars(select(Car))}
     days = {d.id: d.day.isoformat() for d in sv.dates(db)}
+    st = sv.settings(db)
     agg: dict[tuple[int, int], dict] = {}
     for c in choices:
         if c.kind != "car":
@@ -177,8 +183,9 @@ def car_debts(db: Session, choices: list[TransportChoice]) -> list[dict]:
         car = cars[c.car_id]
         e = agg.setdefault((c.member_id, car.driver_id),
                            {"debtor_id": c.member_id, "driver_id": car.driver_id, "total": 0, "rides": []})
-        e["rides"].append({"day": days.get(c.date_id, ""), "leg": c.leg, "fare": car.fare})
-        e["total"] += car.fare
+        fare = fare_for(st, c.leg)
+        e["rides"].append({"day": days.get(c.date_id, ""), "leg": c.leg, "fare": fare})
+        e["total"] += fare
     for e in agg.values():
         e["rides"].sort(key=lambda r: (r["day"], LEGS.index(r["leg"])))
     return list(agg.values())

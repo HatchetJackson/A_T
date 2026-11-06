@@ -170,7 +170,7 @@ def test_prices_viewer_payments(admin):
     cs["P1"].post(f"/api/rooms/{r1}/join"); cs["P2"].post(f"/api/rooms/{r1}/join"); cs["P1"].post(f"/api/rooms/{r2}/join")
     b = cs["P1"].get("/api/board").json()
     # 實際入住人數分攤：第一晚 3000/2=1500，第二晚一人住 3000
-    assert b["my_cost"]["total"] == 4500 and b["is_viewer"] is False
+    assert b["my_cost"]["total"] == 4500 and b["perms"] == []
     room = next(r for r in next(d for d in b["dates"] if d["id"] == n1)["rooms"] if r["id"] == r1)
     assert room["share_now"] == 1500 and room["share_full"] == 1000
     # 任何人都看得到各類別名單（含未填寫）
@@ -181,7 +181,7 @@ def test_prices_viewer_payments(admin):
     assert cs["P1"].get("/api/payments").status_code == 403
     assert cs["P1"].post(f"/api/payments/{ids['P1']}", json={"paid": True}).status_code == 403
     # 設為檢視者後可以
-    assert admin.post(f"/api/admin/members/{ids['Boss']}/viewer", json={"is_viewer": True}).status_code == 200
+    assert admin.post(f"/api/admin/members/{ids['Boss']}/positions", json={"officer": "", "lodging_manager": True, "transport_manager": True}).status_code == 200
     pay = cs["Boss"].get("/api/payments")
     assert pay.status_code == 200
     row = next(r for r in pay.json()["rows"] if r["name"] == "P1")
@@ -195,7 +195,7 @@ def test_prices_viewer_payments(admin):
     c = cs["P1"].get("/api/board").json()["my_cost"]
     assert c["total"] == 5400 and c["changed"] is True and c["paid_amount"] == 4500
     # 取消檢視者後立即失效
-    admin.post(f"/api/admin/members/{ids['Boss']}/viewer", json={"is_viewer": False})
+    admin.post(f"/api/admin/members/{ids['Boss']}/positions", json={"officer": "", "lodging_manager": False, "transport_manager": False})
     assert cs["Boss"].get("/api/payments").status_code == 403
     assert admin.get("/api/payments").status_code == 200
 

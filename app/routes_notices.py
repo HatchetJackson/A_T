@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from .db import NoticeSection, get_db
 from .schemas import NoticesUpdate
-from .security import current_member_or_admin, current_payment_manager
+from .security import current_any_manager, current_member_or_admin
 
 router = APIRouter(prefix="/api/notices")
 
@@ -14,13 +14,13 @@ router = APIRouter(prefix="/api/notices")
 def list_notices(who: dict = Depends(current_member_or_admin), db: Session = Depends(get_db)):
     rows = db.scalars(select(NoticeSection).order_by(NoticeSection.position, NoticeSection.id))
     return {
-        "can_edit": who["viewer"],
+        "can_edit": bool(who["perms"]),
         "sections": [{"title": n.title, "audience": n.audience,
                       "items": [line for line in n.body.split("\n") if line]} for n in rows],
     }
 
 
-@router.put("", dependencies=[Depends(current_payment_manager)])
+@router.put("", dependencies=[Depends(current_any_manager)])
 def save_notices(body: NoticesUpdate, db: Session = Depends(get_db)):
     """整份替換：前端送出編輯後的所有區塊（含順序）。"""
     db.execute(delete(NoticeSection))

@@ -17,11 +17,11 @@ async function initPage() {
     }
     if (!session.member && !session.is_admin) { location.replace("./"); return; }
     const m = session.member;
-    const isManager = session.is_admin || Boolean(m && m.is_viewer);
-    const canRoster = isManager || Boolean(m && (m.role === "coach" || m.role === "leader"));
-    // 沒有權限就回到一般頁面
-    if ((PAGE === "payments" || PAGE === "history") && !isManager) { location.replace("./"); return; }
-    if (PAGE === "roster" && !canRoster) { location.replace("./"); return; }
+    const perms = session.is_admin ? ["lodging", "officer", "transport"] : (m ? m.perms : []);
+    const canRoster = perms.length > 0 || Boolean(m && (m.role === "coach" || m.role === "leader"));
+    // 沒有權限就回到一般頁面（後端也會再檢查）
+    const need = { payments: perms.includes("lodging"), history: perms.length > 0, roster: canRoster, assign: perms.includes("officer") };
+    if (need[PAGE] === false) { location.replace("./"); return; }
 
     mountNav(session, PAGE);
     if (m) {
@@ -32,6 +32,7 @@ async function initPage() {
     if (PAGE === "payments") await loadPayments(document.getElementById("paymentsBody"));
     if (PAGE === "roster") await loadRoster();
     if (PAGE === "history") await loadHistory(true);
+    if (PAGE === "assign") await loadAssign();
 }
 
 /* ---------- 球員出席名單 ---------- */
@@ -78,6 +79,49 @@ async function loadRoster() {
     body.replaceChildren(summary, pager);
 }
 
+/* ---------- 幹部指派（社長、副社長） ---------- */
+async function loadAssign() {
+    const body = document.getElementById("assignBody");
+    let data;
+    try {
+        data = await Api.get("api/officers");
+    } catch (error) {
+        body.replaceChildren(el("p", { className: "form-error", text: error.message }));
+        return;
+    }
+    const tbody = el("tbody");
+    for (const m of data.members) {
+        const helper = m.role === "接送駕駛";
+        const box = (key, label) => {
+            const cb = el("input", { type: "checkbox", checked: m[key], disabled: helper, "aria-label": m.name + " " + label });
+            cb.addEventListener("change", async () => {
+                const row = cb.closest("tr");
+                const payload = {
+                    lodging_manager: row.querySelector("[data-k=lodging_manager]").checked,
+                    transport_manager: row.querySelector("[data-k=transport_manager]").checked
+                };
+                try {
+                    await Api.post("api/officers/" + m.id, payload);
+                    showToast((cb.checked ? "已指派 " : "已取消 ") + m.name + " 為" + label);
+                } catch (error) {
+                    showToast(error.message);
+                    cb.checked = !cb.checked;
+                }
+            });
+            cb.dataset.k = key;
+            return el("td", { className: "center" }, [cb]);
+        };
+        tbody.append(el("tr", null, [
+            el("td", null, [m.name, m.officer ? el("span", { className: "staff-tag", text: m.officer }) : null]),
+            el("td", { className: "muted", text: m.role }),
+            box("lodging_manager", "住宿負責人"),
+            box("transport_manager", "交通負責人")
+        ]));
+    }
+    body.replaceChildren(el("div", { className: "table-wrap" }, [el("table", { className: "data-table t-grid" }, [
+        el("thead", null, [el("tr", null, ["名字", "身分", "住宿負責人", "交通負責人"].map((h) => el("th", { text: h })))]), tbody])]));
+}
+
 /* ---------- 變更紀錄 ---------- */
 let historyFiltersReady = false;
 
@@ -100,6 +144,9 @@ async function loadHistory(first) {
         const ms = document.getElementById("hMember");
         ms.replaceChildren(el("option", { value: "", text: "全部成員" }));
         for (const m of data.members) ms.append(el("option", { value: String(m.id), text: m.name }));
+        // 只列出這個身分看得到的類別
+        const ks = document.getElementById("hKind");
+        for (const opt of [...ks.options]) if (opt.value && !data.kinds.includes(opt.value)) opt.remove();
         const ds = document.getElementById("hDay");
         ds.replaceChildren(el("option", { value: "", text: "全部日期" }));
         for (const d of data.days) ds.append(el("option", { value: d, text: formatDay(d) }));

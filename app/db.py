@@ -2,7 +2,7 @@
 from datetime import date, datetime
 
 from sqlalchemy import (Boolean, Date, DateTime, ForeignKey, Integer, String,
-                        UniqueConstraint, create_engine, inspect, text)
+                        UniqueConstraint, create_engine, inspect, select, text)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 from .config import DATABASE_URL
@@ -37,6 +37,9 @@ class AppSettings(Base):
     bus_payer_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     bus_enabled: Mapped[bool] = mapped_column(Boolean, default=False)  # 這次有沒有訂小巴
     notices_seeded: Mapped[bool] = mapped_column(Boolean, default=False)  # 只放一次預設注意事項
+    viewers_migrated: Mapped[bool] = mapped_column(Boolean, default=False)  # 舊「檢視者」已轉成負責人
+    fare_long: Mapped[int] = mapped_column(Integer, default=0)   # 遠程每人每趟車資
+    fare_short: Mapped[int] = mapped_column(Integer, default=0)  # 近程每人每趟車資
 
 
 class CompetitionDate(Base):
@@ -61,6 +64,11 @@ class Member(Base):
     paid_amount: Mapped[int] = mapped_column(Integer, default=0)
     # 身分：player 球員、coach 教練、leader 領隊（後兩者權限同成員，但不計入球員人數）
     role: Mapped[str] = mapped_column(String(16), default="player")
+    # 職位：社長 president／副社長 vice_president（由管理員指定）；空字串代表沒有
+    officer: Mapped[str] = mapped_column(String(16), default="")
+    # 負責人：由社長、副社長或管理員指派（可同時擔任）
+    lodging_manager: Mapped[bool] = mapped_column(Boolean, default=False)
+    transport_manager: Mapped[bool] = mapped_column(Boolean, default=False)
     # 小巴費付款狀態（與住宿費分開管理）
     bus_paid: Mapped[bool] = mapped_column(Boolean, default=False)
     bus_paid_amount: Mapped[int] = mapped_column(Integer, default=0)
@@ -111,7 +119,11 @@ class Assignment(Base):
 #   出發地→住宿處（當晚只住宿）、住宿處→出發地（前一晚有住、當天沒去比賽）
 LEGS = ("origin_to_lodging", "to_venue", "lodging_to_venue", "to_lodging", "to_home", "lodging_to_origin")
 # helper：接送駕駛（非社員），只能使用交通與注意事項，不出現在住宿名單與人數中
-ROLES = ("player", "coach", "leader", "helper")
+# companion：隨行人員（例如家屬），可使用住宿與交通，但不算球員
+ROLES = ("player", "coach", "leader", "helper", "companion")
+OFFICERS = ("president", "vice_president")
+# 交通車資分兩種：遠程（出發地 ↔ 場地／住宿處）、近程（住宿處 ↔ 場地）
+SHORT_LEGS = ("lodging_to_venue", "to_lodging")
 
 
 class MinibusDay(Base):
@@ -221,7 +233,7 @@ DEFAULT_NOTICES = [
         "換洗衣物（有住宿者需要） Change of clothes (if staying overnight)",
         "充電器 Phone charger",
     ])),
-    ("領隊或檢視者應攜帶的東西 What leaders should bring", "staff", "\n".join([
+    ("領隊或幹部應攜帶的東西 What leaders and officers should bring", "staff", "\n".join([
         "在學證明表（檢錄要用，務必帶到賽場！！） Proof of enrollment form (required at check-in — must bring!)",
         "足球（應分配人攜帶） Footballs (assign people to carry them)",
         "背心（應分配人攜帶） Training bibs (assign people to carry them)",
@@ -240,6 +252,9 @@ _ADDED_COLUMNS = {
         "role": "VARCHAR(16) NOT NULL DEFAULT 'player'",
         "bus_paid": "BOOLEAN NOT NULL DEFAULT FALSE",
         "bus_paid_amount": "INTEGER NOT NULL DEFAULT 0",
+        "officer": "VARCHAR(16) NOT NULL DEFAULT ''",
+        "lodging_manager": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "transport_manager": "BOOLEAN NOT NULL DEFAULT FALSE",
     },
     "app_settings": {
         "origin_name": "VARCHAR(30) NOT NULL DEFAULT '學校'",
@@ -247,6 +262,9 @@ _ADDED_COLUMNS = {
         "bus_payer_id": "INTEGER",
         "bus_enabled": "BOOLEAN NOT NULL DEFAULT FALSE",
         "notices_seeded": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "viewers_migrated": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "fare_long": "INTEGER NOT NULL DEFAULT 0",
+        "fare_short": "INTEGER NOT NULL DEFAULT 0",
     },
     "attendance": {"plays": "BOOLEAN NOT NULL DEFAULT TRUE"},
     "room_types": {"price": "INTEGER NOT NULL DEFAULT 0"},
@@ -278,6 +296,14 @@ def init_db():
             for i, (title, audience, body) in enumerate(DEFAULT_NOTICES):
                 db.add(NoticeSection(position=i, title=title, audience=audience, body=body))
             s.notices_seeded = True
+            db.commit()
+        if not s.viewers_migrated:
+            # 「檢視者」身分取消：原本的檢視者改為同時擔任住宿負責人與交通負責人，權限不中斷
+            for m in db.scalars(select(Member).where(Member.is_viewer.is_(True))):
+                m.lodging_manager = True
+                m.transport_manager = True
+                m.is_viewer = False
+            s.viewers_migrated = True
             db.commit()
 
 

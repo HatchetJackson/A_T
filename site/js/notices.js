@@ -1,4 +1,4 @@
-/* 注意事項頁面：所有登入者可看；檢視者與管理員可編輯（權限由後端 /api/notices 檢查）。
+/* 注意事項頁面：所有登入者可看；社長、副社長、負責人與管理員可編輯（權限由後端 /api/notices 檢查）。
  * 內容一律用 textContent 顯示，編輯者輸入的任何 HTML 都只會被當成文字。
  */
 "use strict";
@@ -59,7 +59,7 @@ function renderView() {
         view.append(el("section", { className: "card notice-card" + (s.audience === "staff" ? " is-staff" : "") }, [
             el("div", { className: "notice-head" }, [
                 el("h2", { text: s.title }),
-                s.audience === "staff" ? el("span", { className: "staff-tag", text: "領隊與檢視者 Leaders" }) : null
+                s.audience === "staff" ? el("span", { className: "staff-tag", text: "領隊與幹部 Leaders & officers" }) : null
             ]),
             s.items.length ? list : el("p", { className: "muted small", text: "—" })
         ]));
@@ -88,7 +88,7 @@ function sectionEditor(s) {
     const title = el("input", { className: "ed-title", maxLength: 80, value: s.title, "aria-label": "區塊標題" });
     const audience = el("select", { className: "ed-audience", "aria-label": "對象" }, [
         el("option", { value: "all", text: "所有人", selected: s.audience !== "staff" }),
-        el("option", { value: "staff", text: "領隊與檢視者", selected: s.audience === "staff" })
+        el("option", { value: "staff", text: "領隊與幹部", selected: s.audience === "staff" })
     ]);
     const body = el("textarea", { className: "ed-body", rows: Math.max(4, s.items.length + 1), maxLength: 3000, "aria-label": "內容（一行一個項目）" });
     body.value = s.items.join("\n");

@@ -29,7 +29,9 @@ def actor_of(request: Request, db: Session) -> str:
     m = db.get(Member, mid) if mid is not None else None
     if m is None:
         return "未知"
-    return f"檢視者 {m.name}" if m.is_viewer else m.name
+    from .security import position_label
+    pos = position_label(m)
+    return f"{pos} {m.name}" if pos else m.name
 
 
 def log(db: Session, member: Member, kind: str, date_id: int | None, before: str, after: str,

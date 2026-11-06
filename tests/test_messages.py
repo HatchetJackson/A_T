@@ -9,7 +9,7 @@ def test_messages_and_auto_notifications(admin):
     ids = {n: c["id"] for n, c in made.items()}
     admin.post(f"/api/admin/members/{ids['M_Coach']}/role", json={"role": "coach"})
     admin.post(f"/api/admin/members/{ids['M_Leader']}/role", json={"role": "leader"})
-    admin.post(f"/api/admin/members/{ids['M_Viewer']}/viewer", json={"is_viewer": True})
+    admin.post(f"/api/admin/members/{ids['M_Viewer']}/positions", json={"officer": "", "lodging_manager": True, "transport_manager": True})
 
     assert client().get("/api/messages").status_code == 401
     # 球員、領隊不能發；教練、檢視者、管理員可以
@@ -43,9 +43,9 @@ def test_messages_and_auto_notifications(admin):
         entries = [{"date_id": d["id"], "mode": {mon: "group", tue: "day_trip"}.get(d["id"], "absent")}
                    for d in cs[n].get("/api/attendance").json()["dates"]]
         assert cs[n].put("/api/attendance", json={"entries": entries}).status_code == 200
-    admin.post("/api/transport/manage/cars", json={"driver_id": ids["M_Driver"], "seats": 3, "fare": 50})
+    admin.post("/api/transport/manage/cars", json={"driver_id": ids["M_Driver"], "seats": 3 })
     car = next(c for c in admin.get("/api/transport/manage/overview").json()["cars"] if c["driver"] == "M_Driver")
-    admin.put(f"/api/transport/manage/cars/{car['id']}", json={"seats": 3, "fare": 50, "legs": [
+    admin.put(f"/api/transport/manage/cars/{car['id']}", json={"seats": 3, "legs": [
         {"date_id": mon, "leg": "to_venue"}, {"date_id": tue, "leg": "to_home"}]})
     ride = lambda c, d, leg, kind="car": c.put("/api/transport/choice", json={"date_id": d, "leg": leg, "kind": kind,
                                                                               "car_id": car["id"] if kind == "car" else None})
@@ -76,7 +76,7 @@ def test_messages_and_auto_notifications(admin):
     # 管理員減少座位 → 被移出的乘客收到通知
     assert ride(cs["M_Player"], mon, "to_venue").status_code == 200
     assert ride(cs["M_Other"], mon, "to_venue").status_code == 200
-    admin.put(f"/api/transport/manage/cars/{car['id']}", json={"seats": 1, "fare": 50, "legs": [
+    admin.put(f"/api/transport/manage/cars/{car['id']}", json={"seats": 1, "legs": [
         {"date_id": mon, "leg": "to_venue"}, {"date_id": tue, "leg": "to_home"}]})
     o_msgs = [m["body"] for m in cs["M_Other"].get("/api/messages").json()["messages"]]
     assert any("車位減少" in b for b in o_msgs)

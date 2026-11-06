@@ -23,17 +23,24 @@
 
   <main class="container" id="main" hidden>
     <div id="managePanel" hidden>
-            <p class="muted small">只有管理員和檢視者看得到以下區塊。</p>
+            <p class="muted small">只有管理員、社長、副社長、交通負責人看得到這一頁。</p>
 
       <section class="card">
         <h2>基本設定</h2>
         <form id="tSettingsForm" class="stack" novalidate>
           <label class="field"><span>出發地名稱（第一天出發、最後一天返回的地方）</span>
             <input id="originName" maxlength="30" required></label>
-          <label class="field" id="busPayerField"><span>小巴費代墊人（必須是檢視者）</span>
+          <div class="inline-form fare-row">
+            <label class="field"><span>遠程車資（每人每趟）<small class="muted">學校 ↔ 比賽場地、學校 ↔ 住宿處</small></span>
+              <input id="fareLong" type="number" min="0" max="10000" step="1"></label>
+            <label class="field"><span>近程車資（每人每趟）<small class="muted">住宿處 ↔ 比賽場地</small></span>
+              <input id="fareShort" type="number" min="0" max="10000" step="1"></label>
+          </div>
+          <p class="muted small">所有駕駛同一個價格，乘客直接付給駕駛。</p>
+          <label class="field" id="busPayerField"><span>小巴費代墊人（交通負責人或社長、副社長）</span>
             <select id="busPayer"></select></label>
           <label class="toggle"><input type="checkbox" id="busEnabled"> 這次有訂小巴（關閉時成員看不到小巴選項與小巴費）</label>
-          <label class="toggle"><input type="checkbox" id="tLocked"> 鎖定交通（成員不能再修改，管理員與檢視者仍可代改）</label>
+          <label class="toggle"><input type="checkbox" id="tLocked"> 鎖定交通（成員不能再修改，交通負責人、社長、副社長與管理員仍可代改）</label>
           <button type="submit" class="btn btn-primary">儲存設定</button>
         </form>
       </section>
@@ -49,7 +56,6 @@
         <form id="carForm" class="inline-form" novalidate>
           <select id="carDriver" aria-label="駕駛"></select>
           <input id="carSeats" type="number" min="1" max="12" placeholder="可載乘客數" aria-label="可載乘客數">
-          <input id="carFare" type="number" min="0" max="10000" placeholder="每趟每人車資" aria-label="每趟每人車資">
           <button type="submit" class="btn btn-primary">新增駕駛</button>
         </form>
         <p class="muted small">新增後，請在下方勾選這台車在哪天的哪一段可以搭乘。駕駛本人在這些路段可以選「自己開車」。</p>

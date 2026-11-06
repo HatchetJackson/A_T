@@ -1,4 +1,4 @@
-/* 付款管理表格：管理頁與檢視者共用。權限由後端 /api/payments 檢查。 */
+/* 付款管理表格：管理頁與住宿付款管理頁共用。權限由後端 /api/payments 檢查。 */
 "use strict";
 
 async function loadPayments(container) {
@@ -48,9 +48,10 @@ function renderPayments(container, data) {
         tbody.replaceChildren();
         for (const r of data.rows) {
             if (onlyDue && r.total === 0) continue;
-            const details = el("div", { className: "pay-nights" });
-            if (r.nights.length === 0) details.append(el("span", { className: "muted", text: "—" }));
-            for (const n of r.nights) details.append(el("span", { text: formatDay(n.day) + " " + n.room + "：" + money(n.share) }));
+            const list = el("div", { className: "pay-nights" });
+            for (const n of r.nights) list.append(el("span", { text: formatDay(n.day) + " " + n.room + "：" + money(n.share) }));
+            // 明細預設收合，點開才看；列印時會自動全部展開
+            const details = r.nights.length ? collapsible(r.nights.length + " 晚", "", list) : el("span", { className: "muted", text: "—" });
 
             const status = el("div", { className: "pay-status" });
             if (r.paid) {
@@ -100,7 +101,11 @@ function printSection(container) {
     const target = container.closest("section") || container;
     target.classList.add("print-target");
     document.body.classList.add("printing-section");
+    // 列印時展開所有明細，印完恢復原狀
+    const closed = [...target.querySelectorAll("details:not([open])")];
+    for (const d of closed) d.open = true;
     const cleanup = () => {
+        for (const d of closed) d.open = false;
         target.classList.remove("print-target");
         document.body.classList.remove("printing-section");
         window.removeEventListener("afterprint", cleanup);

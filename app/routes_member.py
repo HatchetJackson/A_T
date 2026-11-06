@@ -10,10 +10,18 @@ from . import notify as nt
 from . import transport as tp
 from .db import Assignment, Attendance, Car, Member, Room, RoomType, get_db
 from .schemas import AttendanceUpdate, LeaveRoom, MemberLogin
-from .security import (check_csrf, client_ip, current_lodging_member, current_member, ensure_csrf,
+from .security import (check_csrf, client_ip, current_lodging_member, current_member, ensure_csrf, perms_of,
                        login_limiter, verify_code)
 
 router = APIRouter(prefix="/api")
+
+
+def member_info(db: Session, m: Member) -> dict:
+    """前端需要的身分資訊：身分、職位、權限、是否為駕駛。"""
+    return {"id": m.id, "name": m.name, "submitted": m.submitted, "role": m.role,
+            "officer": m.officer, "lodging_manager": m.lodging_manager, "transport_manager": m.transport_manager,
+            "perms": sorted(perms_of(m)),
+            "is_driver": db.scalar(select(Car.id).where(Car.driver_id == m.id)) is not None}
 
 
 @router.get("/session")
@@ -25,9 +33,7 @@ def session_info(request: Request, db: Session = Depends(get_db)):
     if mid is not None:
         m = db.get(Member, mid)
         if m and m.token_version == request.session.get("member_ver"):
-            member = {"id": m.id, "name": m.name, "submitted": m.submitted, "is_viewer": m.is_viewer,
-                      "role": m.role,
-                      "is_driver": db.scalar(select(Car.id).where(Car.driver_id == m.id)) is not None}
+            member = member_info(db, m)
     return {"csrf": csrf, "member": member, "is_admin": bool(request.session.get("admin_email"))}
 
 
@@ -51,9 +57,7 @@ def member_login(body: MemberLogin, request: Request, db: Session = Depends(get_
     login_limiter.reset(f"m:{body.member_id}")
     request.session["member_id"] = member.id
     request.session["member_ver"] = member.token_version
-    return {"id": member.id, "name": member.name, "submitted": member.submitted,
-            "is_viewer": member.is_viewer, "role": member.role,
-            "is_driver": db.scalar(select(Car.id).where(Car.driver_id == member.id)) is not None}
+    return member_info(db, member)
 
 
 @router.post("/logout")
@@ -109,7 +113,7 @@ def update_attendance(body: AttendanceUpdate, member: Member = Depends(current_l
         hs.log(db, member, "attendance", did, before, after, member.name)
         # 開放選房後，一起訂相關的變動通知檢視者（例如訂房後改成當日返回）
         if notify_viewers and before != after and ("一起訂" in before or "一起訂" in after):
-            nt.to_viewers(db, f"【出席變更】{member.name}：{nt.day_text(db, did)} {before} → {after}")
+            nt.to_managers(db, "lodging", f"【出席變更】{member.name}：{nt.day_text(db, did)} {before} → {after}")
     db.execute(delete(Attendance).where(Attendance.member_id == member.id))
     for date_id, mode in sent.items():
         db.add(Attendance(member_id=member.id, date_id=date_id, mode=mode, plays=plays[date_id]))
@@ -156,9 +160,10 @@ def board(member: Member = Depends(current_lodging_member), db: Session = Depend
     mine = sv.member_costs(db).get(member.id, {"total": 0, "nights": []})
     cost = {**mine, "paid": member.paid, "paid_amount": member.paid_amount,
             "changed": member.paid and member.paid_amount != mine["total"]}
-    staff = list(db.scalars(select(Member.name).where(Member.role != "player")))
+    # 非球員（教練、領隊、隨行人員）：前端用來標示並從球員人數扣除
+    staff = dict(db.execute(select(Member.name, Member.role).where(Member.role.not_in(("player", "helper")))).all())
     return {"phase": s.phase, "hotel": hotel, "dates": out, "my_cost": cost,
-            "is_viewer": member.is_viewer, "staff": staff}
+            "perms": sorted(perms_of(member)), "staff": staff}
 
 
 @router.post("/rooms/{room_id}/join")
