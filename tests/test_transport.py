@@ -185,7 +185,7 @@ def test_stay_only_bus_toggle_driver_schedule(admin):
     admin.put(f"/api/transport/manage/cars/{car['id']}", json={"seats": 3, "fare": 80, "legs": [{"date_id": tue, "leg": "to_home"}]})
     assert cs["S_Player"].put("/api/transport/choice", json={"date_id": tue, "leg": "to_home", "kind": "car", "car_id": car["id"]}).status_code == 200
     v = cs["S_Night"].get("/api/transport").json()
-    assert v["my_drives"] == [{"day": "2027-06-08", "leg": "to_home", "passengers": ["S_Player"]}]
+    assert v["my_drives"] == [{"date_id": tue, "day": "2027-06-08", "leg": "to_home", "passengers": ["S_Player"]}]
     assert v["costs"]["receive_total"] == 80
     assert all(not l["needed"] for d in v["dates"] for l in d["legs"])
 
@@ -225,3 +225,40 @@ def test_lodging_to_origin_and_shuttle_driver(admin):
     assert [(t["leg"], t["passengers"]) for t in v["my_drives"]] == [
         ("origin_to_lodging", ["L_Arrive"]), ("lodging_to_origin", ["L_Leave"])]
     assert v["costs"]["receive_total"] == 100
+
+
+def test_driver_edits_own_car(admin):
+    admin.post("/api/admin/dates", json={"start": "2027-10-04", "end": "2027-10-04"})
+    did = next(d["id"] for d in admin.get("/api/admin/overview").json()["dates"] if d["day"] == "2027-10-04")
+    made = {c["name"]: c for c in admin.post("/api/admin/members/bulk", json={"names": ["D_Driver", "D_Rider", "D_Other"]}).json()["created"]}
+    cs = {n: login(c["id"], c["code"]) for n, c in made.items()}
+    for c in cs.values():
+        entries = [{"date_id": d["id"], "mode": "day_trip" if d["id"] == did else "absent"} for d in c.get("/api/attendance").json()["dates"]]
+        assert c.put("/api/attendance", json={"entries": entries}).status_code == 200
+
+    # 不是駕駛不能改
+    assert cs["D_Other"].put("/api/transport/my-car", json={"seats": 3, "legs": []}).status_code == 403
+    admin.post("/api/transport/manage/cars", json={"driver_id": made["D_Driver"]["id"], "seats": 2, "fare": 120})
+    # 駕駛自己開放兩段、改成 3 人
+    r = cs["D_Driver"].put("/api/transport/my-car", json={"seats": 3, "legs": [
+        {"date_id": did, "leg": "to_venue"}, {"date_id": did, "leg": "to_home"}]})
+    assert r.status_code == 200
+    car = next(c for c in admin.get("/api/transport/manage/overview").json()["cars"] if c["driver"] == "D_Driver")
+    assert car["seats"] == 3 and car["fare"] == 120 and len(car["legs"]) == 2
+    # 車資欄位會被忽略（只有檢視者能改）
+    cs["D_Driver"].put("/api/transport/my-car", json={"seats": 3, "fare": 1, "legs": car["legs"]})
+    assert next(c for c in admin.get("/api/transport/manage/overview").json()["cars"] if c["driver"] == "D_Driver")["fare"] == 120
+
+    # 有乘客的路段不能自己取消，也不能把人數降到少於乘客數
+    assert cs["D_Rider"].put("/api/transport/choice", json={"date_id": did, "leg": "to_venue", "kind": "car", "car_id": car["id"]}).status_code == 200
+    assert cs["D_Other"].put("/api/transport/choice", json={"date_id": did, "leg": "to_venue", "kind": "car", "car_id": car["id"]}).status_code == 200
+    assert cs["D_Driver"].put("/api/transport/my-car", json={"seats": 3, "legs": [{"date_id": did, "leg": "to_home"}]}).status_code == 409
+    assert cs["D_Driver"].put("/api/transport/my-car", json={"seats": 1, "legs": car["legs"]}).status_code == 409
+    # 沒乘客的路段可以取消
+    assert cs["D_Driver"].put("/api/transport/my-car", json={"seats": 2, "legs": [{"date_id": did, "leg": "to_venue"}]}).status_code == 200
+    v = cs["D_Driver"].get("/api/transport").json()
+    assert [(t["leg"], t["date_id"]) for t in v["my_drives"]] == [("to_venue", did)]
+    # 鎖定後駕駛不能改
+    admin.put("/api/transport/manage/settings", json={"origin_name": "學校", "transport_locked": True})
+    assert cs["D_Driver"].put("/api/transport/my-car", json={"seats": 3, "legs": [{"date_id": did, "leg": "to_venue"}]}).status_code == 409
+    admin.put("/api/transport/manage/settings", json={"origin_name": "學校", "transport_locked": False})

@@ -14,7 +14,7 @@ from . import services as sv
 from . import transport as tp
 from .db import (LEGS, Car, CarLeg, CompetitionDate, Member, MinibusDay,
                  MinibusLeg, TransportChoice, get_db)
-from .schemas import (BusPaidUpdate, CarCreate, CarUpdate, ManagedChoice,
+from .schemas import (BusPaidUpdate, CarCreate, CarUpdate, ManagedChoice, MyCarUpdate,
                       MinibusUpdate, TransportChoiceIn, TransportSettings)
 from .security import current_member, current_payment_manager
 
@@ -133,7 +133,7 @@ def build_view(db: Session, member: Member) -> dict:
                 continue
             passengers = sorted(names[c.member_id] for c in choices
                                 if c.kind == "car" and c.car_id == cid and c.date_id == did and c.leg == leg)
-            my_drives.append({"day": dates_by_id[did], "leg": leg, "passengers": passengers})
+            my_drives.append({"date_id": did, "day": dates_by_id[did], "leg": leg, "passengers": passengers})
     return {
         "member": {"id": member.id, "name": member.name},
         "bus_enabled": s.bus_enabled,
@@ -216,6 +216,40 @@ def choose(body: TransportChoiceIn, member: Member = Depends(current_member), db
     if sv.settings(db).transport_locked:
         raise HTTPException(status_code=409, detail="交通已鎖定，請聯絡負責人 / Transport is locked")
     apply_choice(db, member.id, body.date_id, body.leg, body.kind, body.car_id)
+    return {"ok": True}
+
+
+@router.put("/my-car")
+def update_my_car(body: MyCarUpdate, member: Member = Depends(current_member), db: Session = Depends(get_db)):
+    """駕駛自己設定可載人數與可搭乘的路段。車資只能由檢視者或管理員設定。"""
+    if sv.settings(db).transport_locked:
+        raise HTTPException(status_code=409, detail="交通已鎖定，請聯絡負責人 / Transport is locked")
+    car = db.scalar(select(Car).where(Car.driver_id == member.id).with_for_update())
+    if car is None:
+        raise HTTPException(status_code=403, detail="你不是駕駛，請先請負責人設定 / You are not set up as a driver")
+    valid_dates = {d.id for d in sv.dates(db)}
+    wanted = {(x.date_id, x.leg) for x in body.legs if x.date_id in valid_dates}
+    names = _names(db)
+    labels = tp.leg_labels(sv.settings(db).origin_name)
+    days = {d.id: d.day for d in sv.dates(db)}
+    # 已經有乘客的路段不能自己取消，人數也不能少於目前乘客數（請先和乘客協調或請負責人處理）
+    riders: dict[tuple, int] = {}
+    for c in tp.valid_choices(db):
+        if c.kind == "car" and c.car_id == car.id:
+            riders[(c.date_id, c.leg)] = riders.get((c.date_id, c.leg), 0) + 1
+    for key, n in riders.items():
+        where = f"{days[key[0]].month}/{days[key[0]].day} {labels[key[1]]['zh']}"
+        if key not in wanted:
+            raise HTTPException(status_code=409, detail=f"{where} 已有 {n} 位乘客，不能取消這一段 / This leg already has passengers")
+        if n > body.seats:
+            raise HTTPException(status_code=409, detail=f"{where} 已有 {n} 位乘客，人數不能少於 {n} / Seats cannot be fewer than passengers")
+    car.seats = body.seats
+    db.execute(delete(CarLeg).where(CarLeg.car_id == car.id))
+    for did, leg in wanted:
+        db.add(CarLeg(car_id=car.id, date_id=did, leg=leg))
+    db.flush()
+    tp.prune(db)  # 駕駛本人取消的路段，他自己的「自己開車」選擇也一併清除
+    db.commit()
     return {"ok": True}
 
 

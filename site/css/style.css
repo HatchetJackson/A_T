@@ -386,3 +386,11 @@ button.stat.is-active { border-color: var(--brand); background: var(--surface); 
 .editor-section { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
 .editor-section .ed-title { flex: 3 1 200px; }
 .editor-section .ed-audience { flex: 1 1 140px; width: auto; }
+
+.my-car-edit { border-top: 1px dashed var(--line); padding-top: 8px; margin-top: 4px; }
+.my-fare { font-size: 1.05rem; padding: .5rem 0; }
+.t-grid td.center .t-meta { display: block; }
+/* details 展開後是 grid，寬表格會把內容撐寬；限制子元素最小寬度讓表格自己捲動 */
+.t-more, .t-more > *, .drive-card, #myDrivesBody { min-width: 0; }
+.my-car-edit[open] { display: block; }
+.my-car-edit > * { margin-top: 8px; }

@@ -93,7 +93,8 @@ function renderDrives(view, ctx) {
     ctx.drives.replaceChildren();
     if (!view.my_car) return;
     if (!view.my_drives.length) {
-        ctx.drives.append(el("p", { className: "muted small" }, [bi("負責人還沒有設定你的車可以在哪些路段搭乘。", "No legs have been set for your car yet.")]));
+        ctx.drives.append(el("p", { className: "muted small" }, [bi("你的車還沒有開放任何路段，請在下方設定。", "No legs set yet. Set them below.")]));
+        ctx.drives.append(renderMyCarEditor(view, ctx));
         return;
     }
     const ul = el("ul", { className: "cost-list" });
@@ -105,6 +106,62 @@ function renderDrives(view, ctx) {
         ]));
     }
     ctx.drives.append(ul);
+    ctx.drives.append(renderMyCarEditor(view, ctx));
+}
+
+/* 駕駛自己設定可載人數與可搭乘的路段；車資由檢視者設定，這裡只顯示。
+ * 已有乘客的路段不能取消（後端也會檢查）。 */
+function renderMyCarEditor(view, ctx) {
+    const legs = Object.keys(view.labels);
+    const onMap = new Map(view.my_drives.map((t) => [t.date_id + "|" + t.leg, t.passengers.length]));
+    const maxRiders = Math.max(0, ...view.my_drives.map((t) => t.passengers.length));
+    const seats = el("input", { type: "number", min: Math.max(1, maxRiders), max: 12, value: String(view.my_car.seats),
+        className: "price-input", "aria-label": "可載乘客數 Seats" });
+    const checks = [];
+    const tbody = el("tbody");
+    for (const d of view.dates) {
+        const cells = legs.map((leg) => {
+            const k = d.id + "|" + leg;
+            const riders = onMap.get(k) || 0;
+            const cb = el("input", { type: "checkbox", checked: onMap.has(k), disabled: view.locked || riders > 0,
+                dataset: { date: String(d.id), leg }, "aria-label": formatDay(d.day) + " " + view.labels[leg].zh });
+            if (riders > 0) cb.title = "已有 " + riders + " 位乘客，不能取消";
+            checks.push(cb);
+            return el("td", { className: "center" }, [cb, riders > 0 ? el("span", { className: "t-meta", text: riders + " 人" }) : null]);
+        });
+        tbody.append(el("tr", null, [el("td", { text: formatDay(d.day) }), ...cells]));
+    }
+    const save = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "儲存 Save", disabled: view.locked });
+    save.addEventListener("click", async () => {
+        const n = Number(seats.value);
+        if (!Number.isInteger(n) || n < 1 || n > 12) { showToast("可載人數請填 1–12 / Seats must be 1–12"); return; }
+        if (n < maxRiders) { showToast("人數不能少於目前乘客數 " + maxRiders + " / Seats cannot be fewer than passengers"); return; }
+        try {
+            await Api.put("api/transport/my-car", {
+                seats: n,
+                legs: checks.filter((x) => x.checked).map((x) => ({ date_id: Number(x.dataset.date), leg: x.dataset.leg }))
+            });
+            showToast("已更新 Updated");
+        } catch (error) {
+            showToast(error.message);
+        }
+        await ctx.reload();
+    });
+    return el("details", { className: "t-more my-car-edit" }, [
+        el("summary", null, ["設定我的車", el("span", { className: "en-inline", text: "Set up my car" })]),
+        el("p", { className: "small" }, [bi("勾選你可以載人的日期與路段（就算你當天沒去比賽也可以）。已有乘客的路段不能取消，需要調整請和乘客協調或聯絡檢視者。",
+            "Tick the legs you can drive, even on days you are not competing. Legs with passengers cannot be removed.")]),
+        el("div", { className: "inline-form" }, [
+            el("label", { className: "field" }, [el("span", { text: "可載乘客數 Seats" }), seats]),
+            el("div", { className: "field" }, [el("span", { text: "每趟車資 Fare（由檢視者設定）" }),
+                el("strong", { className: "my-fare", text: money(view.my_car.fare) })])
+        ]),
+        el("div", { className: "table-wrap" }, [el("table", { className: "data-table t-grid" }, [
+            el("thead", null, [el("tr", null, [el("th", { text: "日期 Date" }), ...legs.map((leg) => el("th", null, [view.labels[leg].zh, el("span", { className: "en", text: view.labels[leg].en })]))])]),
+            tbody])]),
+        view.locked ? el("p", { className: "notice small" }, [bi("交通已鎖定，無法修改。", "Transport is locked.")]) : null,
+        el("div", { className: "modal-actions" }, [save])
+    ]);
 }
 
 function renderCosts(view, box) {

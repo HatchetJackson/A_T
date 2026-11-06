@@ -166,6 +166,12 @@ class CarUpdate(BaseModel):
     legs: list[CarLegIn] = Field(default_factory=list, max_length=400)
 
 
+class MyCarUpdate(BaseModel):
+    """駕駛自己可以改的：可載人數與路段（沒有車資欄位）。"""
+    seats: int = Field(ge=1, le=12)
+    legs: list[CarLegIn] = Field(default_factory=list, max_length=400)
+
+
 class BusPaidUpdate(BaseModel):
     paid: bool
 
