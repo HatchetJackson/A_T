@@ -188,7 +188,8 @@ def test_stay_only_bus_toggle_driver_schedule(admin):
     admin.put(f"/api/transport/manage/cars/{car['id']}", json={"seats": 3, "fare": 80, "legs": [{"date_id": tue, "leg": "to_home"}]})
     assert cs["S_Player"].put("/api/transport/choice", json={"date_id": tue, "leg": "to_home", "kind": "car", "car_id": car["id"]}).status_code == 200
     v = cs["S_Night"].get("/api/transport").json()
-    assert v["my_drives"] == [{"date_id": tue, "day": "2027-06-08", "leg": "to_home", "passengers": ["S_Player"]}]
+    assert v["my_drives"] == [{"date_id": tue, "day": "2027-06-08", "leg": "to_home", "passengers": ["S_Player"],
+                               "driving": True, "meet": None, "can_meet": False}]
     assert v["costs"]["receive_total"] == 80
     assert all(not l["needed"] for d in v["dates"] for l in d["legs"])
 

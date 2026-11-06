@@ -64,6 +64,13 @@ function renderPayments(container, data) {
                     el("td", { className: "num", text: money(r.total) }), el("td", null, [status])]));
                 continue;
             }
+            // 社長、副社長只能查看（後端也不允許他們標記）
+            if (data.can_edit === false) {
+                if (!r.paid) status.append(el("span", { className: "tag-due", text: "未付 Unpaid" }));
+                tbody.append(el("tr", { className: r.paid && !r.changed ? "is-paid" : "" }, [el("td", { text: r.name }), el("td", null, [details]),
+                    el("td", { className: "num", text: money(r.total) }), el("td", null, [status])]));
+                continue;
+            }
             if (!r.paid) status.append(el("span", { className: "print-only", text: "未付 Unpaid" }));
             const btn = el("button", {
                 type: "button",

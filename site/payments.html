@@ -13,7 +13,7 @@
 <body data-page="payments">
   <header class="topbar">
     <div class="topbar-inner">
-      <h1 class="brand">住宿付款管理 <span class="brand-en">Lodging payments</span></h1>
+      <h1 class="brand">住宿費 <span class="brand-en">Lodging fees</span></h1>
       <div class="me" id="meBox" hidden>
         <span class="me-name" id="meName"></span>
         <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">登出 Log out</button>
@@ -25,6 +25,7 @@
     <section class="card" aria-labelledby="payTitle">
       <h2 id="payTitle">住宿費付款管理 <span class="en-inline">Lodging payments</span></h2>
       <p class="muted small">標記已付款後，若之後金額變動（例如有人換房）會提醒你。<span class="en">You will be alerted if an amount changes after it was marked as paid.</span></p>
+      <p class="notice small" id="payReadOnly" hidden>社長、副社長只能查看；標記付款請交給住宿負責人。<span class="en">Read only.</span></p>
       <div id="paymentsBody"></div>
     </section>
   </main>

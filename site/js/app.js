@@ -19,7 +19,7 @@ const meBox = document.getElementById("meBox");
 const meName = document.getElementById("meName");
 
 let me = null;
-let sessionIsAdmin = false;
+let sessionInfo = null;
 let staffNames = new Set();  // 教練、領隊、隨行人員：不計入出賽球員人數
 let staffRoles = {};
 const STAFF_TAG = { coach: "教練 Coach", leader: "領隊 Leader", companion: "隨行 Companion" };
@@ -30,7 +30,12 @@ const openLists = {};  // 記住每個日期目前展開哪一份名單：{ date
 async function init() {
     try {
         const info = await Api.loadSession();
-        sessionIsAdmin = info.is_admin;
+        sessionInfo = info;
+        if (info.is_admin) {
+            // 管理員模式：不自動切換成成員，只顯示提示與切換按鈕
+            showAdminMode(info);
+            return;
+        }
         if (info.member) {
             me = info.member;
             await afterLogin();
@@ -40,6 +45,12 @@ async function init() {
     } catch (error) {
         showToast(error.message);
     }
+}
+
+function showAdminMode(info) {
+    mountNav(info, "lodging");
+    document.getElementById("adminModeCard").hidden = false;
+    document.getElementById("toMemberBtn").onclick = () => switchMode("member");
 }
 
 /* ---------- 登入 ---------- */
@@ -76,7 +87,7 @@ async function handleLogin(event) {
 async function afterLogin() {
     // 接送駕駛不使用住宿功能，直接到交通頁
     if (me.role === "helper") { location.replace("transport.html"); return; }
-    mountNav({ member: me, is_admin: sessionIsAdmin }, "lodging");
+    mountNav({ ...sessionInfo, member: me, is_admin: false }, "lodging");
     meName.textContent = me.name;
     meBox.hidden = false;
     await openAttendance(!me.submitted, true);
@@ -89,7 +100,7 @@ async function handleLogout() {
     main.hidden = true;
     document.getElementById("sidebar")?.remove();
     document.body.classList.remove("has-sidebar");
-    await openLogin();
+    await init();  // 同時有管理員登入時會回到管理員模式
 }
 
 /* ---------- 出席視窗 ---------- */

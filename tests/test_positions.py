@@ -16,7 +16,16 @@ def test_positions_and_permissions(admin):
     pos(admin, ids["P_Pres"], "president")
     pos(admin, ids["P_Vice"], "vice_president")
     assert admin.post(f"/api/admin/members/{ids['P_Player']}/positions", json={"officer": "boss"}).status_code == 422
-    assert cs["P_Pres"].get("/api/session").json()["member"]["perms"] == ["lodging", "officer", "transport"]
+    # 社長、副社長本身沒有住宿／交通負責人的功能，只能唯讀查看費用
+    assert cs["P_Pres"].get("/api/session").json()["member"]["perms"] == ["officer"]
+    assert cs["P_Pres"].get("/api/admin/overview").status_code == 403
+    assert cs["P_Pres"].get("/api/transport/manage/overview").status_code == 403
+    pay = cs["P_Pres"].get("/api/payments")
+    assert pay.status_code == 200 and pay.json()["can_edit"] is False
+    assert cs["P_Pres"].post(f"/api/payments/{ids['P_Player']}", json={"paid": True}).status_code == 403
+    fees = cs["P_Pres"].get("/api/transport/fees")
+    assert fees.status_code == 200 and fees.json()["can_edit"] is False and "car_debts" in fees.json()
+    assert cs["P_Player"].get("/api/transport/fees").status_code == 403
 
     # 社長、副社長指派負責人；一般成員與負責人都不能指派
     assert cs["P_Player"].get("/api/officers").status_code == 403

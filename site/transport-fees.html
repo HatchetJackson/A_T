@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>交通費 Transport fees</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/api.js" defer></script>
+  <script src="js/nav.js" defer></script>
+  <script src="js/payments.js" defer></script>
+  <script src="js/transport.js" defer></script>
+</head>
+<body data-page="transport-fees">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand">交通費 <span class="brand-en">Transport fees</span></h1>
+      <div class="me" id="meBox" hidden>
+        <span class="me-name" id="meName"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">登出 Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="main" hidden>
+    <div id="feesPanel" hidden>
+      <p class="notice small" id="readOnlyNote" hidden>社長、副社長只能查看；標記小巴付款請交給交通負責人。</p>
+        <p class="muted small" id="fareInfo"></p>
+        <section class="card" id="busPaySection">
+          <h2>小巴費付款管理 <span class="en-inline">Minibus payments</span></h2>
+          <div id="busPayments"></div>
+        </section>
+        <section class="card">
+          <h2>汽車費總覽 <span class="en-inline">Car fares</span></h2>
+          <p class="muted small">汽車費由乘客直接付給駕駛，這裡只列出金額，不追蹤付款。</p>
+          <div id="carDebts"></div>
+        </section>
+    </div>
+  </main>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+</body>
+</html>

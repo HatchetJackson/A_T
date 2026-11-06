@@ -9,8 +9,9 @@ from . import history as hs
 from . import notify as nt
 from . import transport as tp
 from .db import Assignment, Attendance, Car, Member, Room, RoomType, get_db
-from .schemas import AttendanceUpdate, LeaveRoom, MemberLogin
-from .security import (check_csrf, client_ip, current_lodging_member, current_member, ensure_csrf, perms_of,
+from .schemas import AttendanceUpdate, LeaveRoom, MemberLogin, ModeSwitch
+from .security import (admin_active, admin_logged_in, check_csrf, client_ip, current_lodging_member, current_member,
+                       current_mode, ensure_csrf, perms_of,
                        login_limiter, verify_code)
 
 router = APIRouter(prefix="/api")
@@ -34,7 +35,20 @@ def session_info(request: Request, db: Session = Depends(get_db)):
         m = db.get(Member, mid)
         if m and m.token_version == request.session.get("member_ver"):
             member = member_info(db, m)
-    return {"csrf": csrf, "member": member, "is_admin": bool(request.session.get("admin_email"))}
+    mode = current_mode(request)
+    # is_admin：目前是否在管理員模式；can_admin：是否可以切換到管理員模式
+    return {"csrf": csrf, "member": member, "mode": mode,
+            "is_admin": admin_active(request), "can_admin": admin_logged_in(request)}
+
+
+@router.post("/mode")
+def switch_mode(body: ModeSwitch, request: Request):
+    """使用者自己切換管理員模式／成員模式（不會自動切換）。"""
+    check_csrf(request)
+    if body.mode == "admin" and not admin_logged_in(request):
+        raise HTTPException(status_code=403, detail="請先用 Google 登入管理員 / Admin login required")
+    request.session["mode"] = body.mode
+    return {"mode": body.mode}
 
 
 @router.get("/members")
@@ -57,6 +71,7 @@ def member_login(body: MemberLogin, request: Request, db: Session = Depends(get_
     login_limiter.reset(f"m:{body.member_id}")
     request.session["member_id"] = member.id
     request.session["member_ver"] = member.token_version
+    request.session["mode"] = "member"  # 成員登入後進入成員模式
     return member_info(db, member)
 
 
@@ -65,6 +80,8 @@ def member_logout(request: Request):
     check_csrf(request)
     request.session.pop("member_id", None)
     request.session.pop("member_ver", None)
+    if admin_logged_in(request):
+        request.session["mode"] = "admin"
     return {"ok": True}
 
 
@@ -122,6 +139,7 @@ def update_attendance(body: AttendanceUpdate, member: Member = Depends(current_l
     db.flush()
     hs.log_room_diff(db, member, rooms_before, "系統（因出席變更自動移出）")
     tp.prune(db)  # 出席變動後，不再需要的交通段自動清除
+    tp.ensure_driver_defaults(db, member.id)  # 駕駛新需要的段，自己的車有開放就預設自己開車
     member.submitted = True
     db.commit()
     return {"ok": True}
@@ -221,15 +239,10 @@ def leave_room(body: LeaveRoom, member: Member = Depends(current_lodging_member)
 @router.get("/roster")
 def roster(request: Request, db: Session = Depends(get_db)):
     """每個比賽日的球員出席名單：管理員、檢視者、教練、領隊可看。"""
-    from .config import ADMIN_EMAILS
-
-    allowed = request.session.get("admin_email") in ADMIN_EMAILS
+    allowed = admin_active(request)
     if not allowed:
-        mid = request.session.get("member_id")
-        m = db.get(Member, mid) if mid is not None else None
-        if m is None or m.token_version != request.session.get("member_ver"):
-            raise HTTPException(status_code=401, detail="請先登入 / Please log in")
+        m = current_member(request, db)
         allowed = sv.can_see_roster(m)
     if not allowed:
-        raise HTTPException(status_code=403, detail="只有教練、領隊、檢視者可以查看 / Coaches, leaders and viewers only")
+        raise HTTPException(status_code=403, detail="只有教練、領隊、負責人、社長、副社長可以查看 / Not allowed")
     return {"dates": [{"id": d.id, "day": d.day.isoformat(), **sv.player_roster(db, d.id)} for d in sv.dates(db)]}

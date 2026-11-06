@@ -39,6 +39,7 @@ async def google_callback(request: Request):
         request.session.pop("admin_email", None)
         return RedirectResponse("../../admin.html?error=forbidden", status_code=303)
     request.session["admin_email"] = email
+    request.session["mode"] = "admin"  # Google 登入後進入管理員模式
     return RedirectResponse("../../admin.html", status_code=303)
 
 
@@ -46,4 +47,5 @@ async def google_callback(request: Request):
 def admin_logout(request: Request):
     check_csrf(request)
     request.session.pop("admin_email", None)
+    request.session["mode"] = "member"
     return {"ok": True}

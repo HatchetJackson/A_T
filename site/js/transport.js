@@ -1,6 +1,8 @@
-/* 交通頁面
- * 成員：依出席資料顯示每天需要的交通段，選擇小巴／搭車／自行前往／自己開車，查看交通費。
- * 管理員、社長、副社長、交通負責人：設定出發地、車資、小巴、車輛，代改成員交通，管理小巴費付款，查看汽車費。
+/* 交通相關頁面（依 <body data-page> 決定）：
+ * - transport         成員：每天需要的交通段、選擇交通方式、我的交通費
+ * - driving           駕駛：每天的開車行程、集合時間地點與一鍵通知、我的車、可收車資
+ * - transport-manage  交通負責人、管理員：車輛安排看板、交通費、設定
+ * - transport-fees    社長、副社長：交通費（唯讀）
  * 權限一律由後端檢查；這裡只負責畫面。所有資料都用 textContent 輸出。
  */
 "use strict";
@@ -8,6 +10,7 @@
 const KIND_LABEL = {
     minibus: ["小巴", "Minibus"], car: ["搭車", "Ride"], self: ["自行前往", "On my own"], drive: ["自己開車", "I'm driving"]
 };
+const PAGE = document.body.dataset.page;
 let session = null;
 let manageData = null;
 
@@ -19,46 +22,27 @@ async function init() {
         showToast(error.message);
         return;
     }
-    // 尚未以成員或管理員登入 → 回住宿頁登入
-    if (!session.member && !session.is_admin) {
-        location.replace("./");
-        return;
-    }
-    const page = document.body.dataset.page;
-    const canManage = session.is_admin || Boolean(session.member && session.member.perms.includes("transport"));
-    if (page === "transport" && !session.member) { location.replace("transport-manage.html"); return; }
-    if (page === "transport-manage" && !canManage) { location.replace("transport.html"); return; }
-    mountNav(session, page === "transport" ? "transport" : "transportManage");
+    if (!session.member && !session.is_admin) { location.replace("./"); return; }
+    const perms = session.is_admin ? ["transport"] : session.member.perms;
+    // 管理員模式只用管理頁面；成員頁面不會自動切換模式
+    if ((PAGE === "transport" || PAGE === "driving") && !session.member) { location.replace("transport-manage.html"); return; }
+    if (PAGE === "transport-manage" && !perms.includes("transport")) { location.replace(session.member ? "transport.html" : "./"); return; }
+    if (PAGE === "transport-fees" && !(perms.includes("transport") || perms.includes("officer"))) { location.replace("./"); return; }
+    mountNav(session, { transport: "transport", driving: "driving", "transport-manage": "transportManage", "transport-fees": "transportFees" }[PAGE]);
     document.getElementById("main").hidden = false;
     if (session.member) {
         document.getElementById("meName").textContent = session.member.name;
         document.getElementById("meBox").hidden = false;
     }
-    if (page === "transport") {
-        await loadPersonal();
-        // 從側邊欄「我的開車行程」進來時捲到該區塊
-        if (location.hash === "#myDrives") document.getElementById("myDrives")?.scrollIntoView();
-    } else {
-        await loadManage();
-    }
+    if (PAGE === "transport") await loadPersonal();
+    else if (PAGE === "driving") await loadDriving();
+    else if (PAGE === "transport-manage") { setupTabs(); await loadManage(); }
+    else await loadFeesOnly();
 }
 
-/* ---------- 成員：個人交通 ---------- */
-async function loadPersonal() {
+async function getView() {
     try {
-        const view = await Api.get("api/transport");
-        document.getElementById("personal").hidden = false;
-        renderPersonal(view, {
-            banner: document.getElementById("transportBanner"),
-            cost: document.getElementById("tCostBody"),
-            dates: document.getElementById("tDates"),
-            drives: document.getElementById("myDrivesBody"),
-            drivesCard: document.getElementById("myDrives"),
-            save: (body) => Api.put("api/transport/choice", body),
-            reload: loadPersonal,
-            managed: false
-        });
-        return view;
+        return await Api.get("api/transport");
     } catch (error) {
         if (error.status === 401) { location.replace("./"); return null; }
         showToast(error.message);
@@ -66,28 +50,44 @@ async function loadPersonal() {
     }
 }
 
+/* ---------- 成員：個人交通 ---------- */
+async function loadPersonal() {
+    const view = await getView();
+    if (!view) return;
+    document.getElementById("personal").hidden = false;
+    renderPersonal(view, {
+        banner: document.getElementById("transportBanner"),
+        cost: document.getElementById("tCostBody"),
+        dates: document.getElementById("tDates"),
+        save: (body) => Api.put("api/transport/choice", body),
+        reload: loadPersonal,
+        managed: false
+    });
+}
+
 function renderPersonal(view, ctx) {
+    // 代改時不受「安排完畢」限制
+    const arranged = view.locked && !ctx.managed;
     ctx.banner.className = "phase-banner" + (view.locked ? " is-locked" : "");
     ctx.banner.replaceChildren(view.locked
-        ? el("strong", null, ["交通已鎖定", el("span", { className: "en", text: "Transport is locked. Contact the organizer to change." })])
+        ? el("strong", null, ["交通已安排完畢", el("span", { className: "en", text: "Transport is arranged. Contact the transport manager to change." })])
         : el("strong", null, ["請選擇每一段的交通方式", el("span", { className: "en", text: "Please choose how you get there for each leg." })]),
     view.member.role === "helper"
-        ? el("span", { className: "small" }, ["你是接送駕駛，請在「我的開車行程」設定可以接送的路段。",
-            el("span", { className: "en", text: "As a helper driver, set the legs you can drive under “My driving schedule”." })])
+        ? el("span", { className: "small" }, ["你是接送駕駛，請到側邊欄「我的開車行程」設定可以接送的路段。",
+            el("span", { className: "en", text: "As a helper driver, set your legs on the “My driving” page." })])
         : el("span", { className: "small" }, [
-            "需要哪幾段是依你的出席與住宿自動判斷；修改出席請到住宿頁。",
-            el("span", { className: "en", text: "Legs are based on your attendance. Edit attendance on the Lodging page." })]));
-    if (ctx.managed) ctx.banner.append(el("span", { className: "small", text: "你正在代 " + view.member.name + " 修改（不受鎖定限制）。" }));
+            view.locked ? "下面只列出你的交通方式與集合資訊。" : "需要哪幾段是依你的出席與住宿自動判斷；修改出席請到住宿頁。",
+            el("span", { className: "en", text: view.locked ? "Below are your own arrangements and meeting info." : "Legs are based on your attendance. Edit attendance on the Lodging page." })]));
+    if (ctx.managed) ctx.banner.append(el("span", { className: "small", text: "你正在代 " + view.member.name + " 修改（不受安排完畢限制）。" }));
 
     renderCosts(view, ctx.cost);
-    if (ctx.drives) renderDrives(view, ctx);
     ctx.dates.replaceChildren();
     if (view.dates.length === 0) {
         ctx.dates.append(el("p", { className: "card muted" }, [bi("還沒有設定比賽日期。", "No dates yet.")]));
+        return;
     }
-    const locked = view.locked && !ctx.managed;
     // 一次顯示一天；代改別人時不記住日期，避免影響自己的頁面
-    ctx.dates.append(dayPager(view.dates, (d) => renderDay(view, d, ctx, locked), {
+    ctx.dates.append(dayPager(view.dates, (d) => renderDay(view, d, ctx, arranged), {
         key: ctx.managed ? null : undefined,
         current: ctx.managed ? ctx.currentDate : undefined,
         onChange: ctx.managed ? (d) => { ctx.currentDate = d.id; } : undefined,
@@ -96,83 +96,6 @@ function renderPersonal(view, ctx) {
             return open ? open + " 段未選" : (d.needs_transport ? "已選好" : "");
         }
     }));
-}
-
-/* 駕駛的開車行程：列出每一段要載的人（駕駛本人當天沒去比賽也會列出） */
-function renderDrives(view, ctx) {
-    ctx.drivesCard.hidden = !view.my_car;
-    ctx.drives.replaceChildren();
-    if (!view.my_car) return;
-    if (!view.my_drives.length) {
-        ctx.drives.append(el("p", { className: "muted small" }, [bi("你的車還沒有開放任何路段，請在下方設定。", "No legs set yet. Set them below.")]));
-        ctx.drives.append(renderMyCarEditor(view, ctx));
-        return;
-    }
-    const ul = el("ul", { className: "cost-list" });
-    for (const t of view.my_drives) {
-        const label = view.labels[t.leg];
-        ul.append(el("li", { className: "drive-row" }, [
-            el("span", null, [formatDay(t.day) + " " + label.zh, el("span", { className: "en", text: label.en })]),
-            el("span", { className: "drive-pax", text: t.passengers.length ? t.passengers.join("、") + "（" + t.passengers.length + "/" + view.my_car.seats + "）" : "尚無乘客 None" })
-        ]));
-    }
-    ctx.drives.append(ul);
-    ctx.drives.append(renderMyCarEditor(view, ctx));
-}
-
-/* 駕駛自己設定可載人數與可搭乘的路段；車資由交通負責人統一設定，這裡只顯示。
- * 已有乘客的路段不能取消（後端也會檢查）。 */
-function renderMyCarEditor(view, ctx) {
-    const legs = Object.keys(view.labels);
-    const onMap = new Map(view.my_drives.map((t) => [t.date_id + "|" + t.leg, t.passengers.length]));
-    const maxRiders = Math.max(0, ...view.my_drives.map((t) => t.passengers.length));
-    const seats = el("input", { type: "number", min: Math.max(1, maxRiders), max: 12, value: String(view.my_car.seats),
-        className: "price-input", "aria-label": "可載乘客數 Seats" });
-    const checks = [];
-    const tbody = el("tbody");
-    for (const d of view.dates) {
-        const cells = legs.map((leg) => {
-            const k = d.id + "|" + leg;
-            const riders = onMap.get(k) || 0;
-            const cb = el("input", { type: "checkbox", checked: onMap.has(k), disabled: view.locked || riders > 0,
-                dataset: { date: String(d.id), leg }, "aria-label": formatDay(d.day) + " " + view.labels[leg].zh });
-            if (riders > 0) cb.title = "已有 " + riders + " 位乘客，不能取消";
-            checks.push(cb);
-            return el("td", { className: "center" }, [cb, riders > 0 ? el("span", { className: "t-meta", text: riders + " 人" }) : null]);
-        });
-        tbody.append(el("tr", null, [el("td", { text: formatDay(d.day) }), ...cells]));
-    }
-    const save = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "儲存 Save", disabled: view.locked });
-    save.addEventListener("click", async () => {
-        const n = Number(seats.value);
-        if (!Number.isInteger(n) || n < 1 || n > 12) { showToast("可載人數請填 1–12 / Seats must be 1–12"); return; }
-        if (n < maxRiders) { showToast("人數不能少於目前乘客數 " + maxRiders + " / Seats cannot be fewer than passengers"); return; }
-        try {
-            await Api.put("api/transport/my-car", {
-                seats: n,
-                legs: checks.filter((x) => x.checked).map((x) => ({ date_id: Number(x.dataset.date), leg: x.dataset.leg }))
-            });
-            showToast("已更新 Updated");
-        } catch (error) {
-            showToast(error.message);
-        }
-        await ctx.reload();
-    });
-    return el("details", { className: "t-more my-car-edit" }, [
-        el("summary", null, ["設定我的車", el("span", { className: "en-inline", text: "Set up my car" })]),
-        el("p", { className: "small" }, [bi("勾選你可以載人的日期與路段（就算你當天沒去比賽也可以）。已有乘客的路段不能取消，需要調整請和乘客協調或聯絡交通負責人。",
-            "Tick the legs you can drive, even on days you are not competing. Legs with passengers cannot be removed.")]),
-        el("div", { className: "inline-form" }, [
-            el("label", { className: "field" }, [el("span", { text: "可載乘客數 Seats" }), seats]),
-            el("div", { className: "field" }, [el("span", { text: "每人每趟車資 Fares（由交通負責人設定）" }),
-                el("strong", { className: "my-fare", text: "遠程 Long " + money(view.fares.long) + " · 近程 Short " + money(view.fares.short) })])
-        ]),
-        el("div", { className: "table-wrap" }, [el("table", { className: "data-table t-grid" }, [
-            el("thead", null, [el("tr", null, [el("th", { text: "日期 Date" }), ...legs.map((leg) => el("th", null, [view.labels[leg].zh, el("span", { className: "en", text: view.labels[leg].en })]))])]),
-            tbody])]),
-        view.locked ? el("p", { className: "notice small" }, [bi("交通已鎖定，無法修改。", "Transport is locked.")]) : null,
-        el("div", { className: "modal-actions" }, [save])
-    ]);
 }
 
 function renderCosts(view, box) {
@@ -202,13 +125,9 @@ function renderCosts(view, box) {
                 "Amount changed after payment (paid " + money(c.bus.paid_amount) + ").")]));
         }
     }
-    // 這次沒有訂小巴時就不顯示小巴費（除非之前已有金額）
     if (view.bus_enabled || c.bus.total > 0) box.append(bus);
-    if (!view.bus_enabled && !c.car_owe.length && !view.my_car) {
-        box.append(el("p", { className: "muted small" }, [bi("目前沒有交通費用。", "No transport costs yet.")]));
-    }
 
-    // 汽車費：我要付給哪位駕駛
+    // 搭車費：我要付給哪位駕駛
     if (c.car_owe.length) {
         const oweTotal = c.car_owe.reduce((s, e) => s + e.total, 0);
         const owe = el("div", { className: "t-cost-block" }, [el("div", { className: "cost-head" }, [
@@ -220,23 +139,13 @@ function renderCosts(view, box) {
         owe.append(collapsible("明細（" + c.car_owe.length + " 位駕駛）", "Details", ul));
         box.append(owe);
     }
-    // 我是駕駛：可以收多少
+    if (!box.children.length) box.append(el("p", { className: "muted small" }, [bi("目前沒有交通費用。", "No transport costs yet.")]));
     if (view.my_car) {
-        const rec = el("div", { className: "t-cost-block" }, [
-            el("div", { className: "cost-head" }, [bi("我可以收到的車資", "Fares I receive", "t-cost-k"),
-                el("span", { className: "cost-total", text: money(c.receive_total) })])
-        ]);
-        const ul = el("ul", { className: "cost-list" });
-        for (const e of c.car_receive) {
-            ul.append(el("li", null, [el("span", { text: e.debtor + "（" + e.rides.length + " 趟 rides）" }), el("span", { text: money(e.total) })]));
-        }
-        if (!c.car_receive.length) ul.append(el("li", null, [el("span", { className: "muted", text: "目前沒有乘客 No passengers yet" })]));
-        rec.append(c.car_receive.length ? collapsible("明細（" + c.car_receive.length + " 位乘客）", "Details", ul) : ul);
-        box.append(rec);
+        box.append(el("p", { className: "small muted" }, [bi("你可以收到的車資在側邊欄「我的開車行程」。", "Fares you receive are on the “My driving” page.")]));
     }
 }
 
-function renderDay(view, d, ctx, locked) {
+function renderDay(view, d, ctx, arranged) {
     const card = el("article", { className: "card date-card" });
     card.append(el("div", { className: "date-head" }, [
         el("h2", { className: "date-title", text: formatDay(d.day) }),
@@ -250,20 +159,60 @@ function renderDay(view, d, ctx, locked) {
     } else if (!d.attending) {
         card.append(el("p", { className: "notice" }, [bi("你當天沒有比賽，但需要以下交通。", "You are not competing, but you need this transport.")]));
     }
-    for (const leg of mine) card.append(renderLeg(view, d, leg, ctx, locked));
+    for (const leg of mine) card.append(arranged ? renderArrangedLeg(view, d, leg) : renderLeg(view, d, leg, ctx));
 
-    // 其他人的交通與沒去的名單（折疊）
-    const others = d.legs.filter((l) => !l.needed);
-    const more = el("details", { className: "t-more" }, [el("summary", null, ["其他路段與沒去的人", el("span", { className: "en-inline", text: "Other legs" })])]);
-    for (const leg of others) {
-        more.append(el("h3", { className: "t-leg-title", text: view.labels[leg.leg].zh }), renderSummary(leg.summary));
+    if (!arranged) {
+        // 其他人的交通與沒去的名單（折疊）
+        const others = d.legs.filter((l) => !l.needed);
+        const more = el("details", { className: "t-more" }, [el("summary", null, ["其他路段與沒去的人", el("span", { className: "en-inline", text: "Other legs" })])]);
+        for (const leg of others) {
+            more.append(el("h3", { className: "t-leg-title", text: view.labels[leg.leg].zh }), renderSummary(leg.summary));
+        }
+        more.append(el("p", { className: "small" }, ["當天沒有去 Not going：", d.not_going.length ? d.not_going.join("、") : "—"]));
+        card.append(more);
     }
-    more.append(el("p", { className: "small" }, ["當天沒有去 Not going：", d.not_going.length ? d.not_going.join("、") : "—"]));
-    card.append(more);
     return card;
 }
 
-function renderLeg(view, d, leg, ctx, locked) {
+/* 集合時間與地點（駕駛設定；只有出發的路段有） */
+function meetLine(meet, isDriver) {
+    if (!meet || !(meet.time || meet.place)) {
+        return el("p", { className: "meet-line is-empty" }, [bi(isDriver ? "集合資訊：尚未設定（到「我的開車行程」設定）" : "集合資訊：駕駛尚未設定",
+            isDriver ? "Meeting info not set yet" : "The driver has not set the meeting info yet")]);
+    }
+    return el("p", { className: "meet-line" }, [
+        el("span", { className: "meet-k", text: "集合 Meet" }),
+        el("strong", { text: meet.time || "時間未定" }), " · ", el("strong", { text: meet.place || "地點未定" })]);
+}
+
+function choiceSentence(c) {
+    if (c.kind === "car") return el("span", null, ["搭 " + c.driver + " 的車", el("span", { className: "en", text: "Ride with " + c.driver })]);
+    const [zh, en] = KIND_LABEL[c.kind];
+    return el("span", null, [zh, el("span", { className: "en", text: en })]);
+}
+
+/* 安排完畢：只顯示自己的選擇、集合資訊與同車的人 */
+function renderArrangedLeg(view, d, leg) {
+    const label = view.labels[leg.leg];
+    const box = el("div", { className: "t-leg is-arranged" + (leg.choice ? "" : " is-undecided") });
+    box.append(el("div", { className: "t-leg-head" }, [
+        el("h3", { className: "t-leg-title" }, [label.zh, el("span", { className: "en", text: label.en })])]));
+    if (!leg.choice) {
+        box.append(el("p", { className: "notice small" }, [bi("這一段還沒有安排，請聯絡交通負責人。", "Not arranged yet. Please contact the transport manager.")]));
+        return box;
+    }
+    box.append(el("p", { className: "my-choice" }, [choiceSentence(leg.choice)]));
+    const c = leg.choice;
+    if ((c.kind === "car" || c.kind === "drive") && view.meet_legs.includes(leg.leg)) box.append(meetLine(c.meet, c.kind === "drive"));
+    if (c.kind === "car" || c.kind === "drive") {
+        const car = leg.summary.cars.find((x) => x.car_id === c.car_id);
+        const mates = (car ? car.passengers : []).filter((n) => n !== view.member.name);
+        if (mates.length) box.append(el("p", { className: "small" }, [el("strong", { text: (c.kind === "drive" ? "乘客 Passengers" : "同車 Also in the car") + "：" }), mates.join("、")]));
+    }
+    return box;
+}
+
+function renderLeg(view, d, leg, ctx) {
     const label = view.labels[leg.leg];
     const box = el("div", { className: "t-leg" + (leg.choice ? "" : " is-undecided") });
     box.append(el("div", { className: "t-leg-head" }, [
@@ -277,7 +226,7 @@ function renderLeg(view, d, leg, ctx, locked) {
         const selected = leg.choice && leg.choice.kind === opt.kind && (opt.car_id == null || leg.choice.car_id === opt.car_id);
         const full = (opt.kind === "car" && opt.used >= opt.seats) ||
             (opt.kind === "minibus" && opt.capacity > 0 && opt.used >= opt.capacity);
-        const input = el("input", { type: "radio", name, checked: Boolean(selected), disabled: locked || (full && !selected) });
+        const input = el("input", { type: "radio", name, checked: Boolean(selected), disabled: full && !selected });
         input.addEventListener("change", async () => {
             try {
                 await ctx.save({ date_id: d.id, leg: leg.leg, kind: opt.kind, car_id: opt.car_id ?? null });
@@ -289,7 +238,10 @@ function renderLeg(view, d, leg, ctx, locked) {
         });
         group.append(el("label", { className: "t-option" + (selected ? " is-selected" : "") }, [input, optionText(opt, full)]));
     }
-    box.append(group, renderSummary(leg.summary));
+    box.append(group);
+    const c = leg.choice;
+    if (c && (c.kind === "car" || c.kind === "drive") && view.meet_legs.includes(leg.leg)) box.append(meetLine(c.meet, c.kind === "drive"));
+    box.append(renderSummary(leg.summary));
     return box;
 }
 
@@ -327,7 +279,193 @@ function renderSummary(s) {
     return el("ul", { className: "t-summary" }, rows);
 }
 
-/* ---------- 交通管理（管理員、社長、副社長、交通負責人） ---------- */
+/* ---------- 駕駛：我的開車行程 ---------- */
+let drivingDate = null;
+
+async function loadDriving() {
+    const view = await getView();
+    if (!view) return;
+    const box = document.getElementById("drivingBody");
+    box.replaceChildren();
+    if (!view.my_car) {
+        box.append(el("p", { className: "card muted" }, [bi("你目前不是駕駛。需要開車請聯絡交通負責人。", "You are not a driver. Contact the transport manager.")]));
+        return;
+    }
+    if (view.locked) {
+        box.append(el("p", { className: "phase-banner is-locked" }, [el("strong", null, ["交通已安排完畢", el("span", { className: "en", text: "Transport is arranged." })]),
+            el("span", { className: "small", text: "路段不能再修改，但仍可設定集合時間地點並通知乘客。" })]));
+    }
+    // 依日期分頁，每頁列出那天的每一段
+    const days = [];
+    for (const t of view.my_drives) {
+        let day = days.find((x) => x.id === t.date_id);
+        if (!day) { day = { id: t.date_id, day: t.day, trips: [] }; days.push(day); }
+        day.trips.push(t);
+    }
+    const trips = el("section", { className: "card", "aria-labelledby": "tripTitle" }, [
+        el("h2", { className: "section-label", id: "tripTitle" }, ["每天的開車行程", el("span", { className: "en-inline", text: "Daily trips" })])]);
+    if (!days.length) {
+        trips.append(el("p", { className: "muted small" }, [bi("你的車還沒有開放任何路段，請在下方「設定我的車」勾選。", "No legs yet. Set them below.")]));
+    } else {
+        trips.append(dayPager(days, (d) => renderDriveDay(view, d), {
+            key: null, current: drivingDate, onChange: (d) => { drivingDate = d.id; },
+            label: (d) => d.trips.reduce((s, t) => s + t.passengers.length, 0) + " 位乘客"
+        }));
+    }
+    box.append(trips);
+    box.append(el("section", { className: "card cost-card" }, [
+        el("h2", { className: "section-label" }, ["我可以收到的車資", el("span", { className: "en-inline", text: "Fares I receive" })]),
+        renderReceive(view)]));
+    box.append(el("section", { className: "card" }, [renderMyCarEditor(view)]));
+}
+
+function renderDriveDay(view, d) {
+    const wrap = el("div", { className: "drive-day" });
+    for (const t of d.trips) {
+        const label = view.labels[t.leg];
+        const card = el("article", { className: "trip" + (t.driving ? "" : " is-off") }, [
+            el("div", { className: "trip-head" }, [
+                el("h3", { className: "t-leg-title" }, [label.zh, el("span", { className: "en", text: label.en })]),
+                t.driving ? el("span", { className: "tag-paid", text: "開車 Driving" })
+                    : el("span", { className: "tag-warn", text: "你這段沒有選自己開車" })]),
+            el("p", { className: "trip-pax" }, [el("strong", { text: "乘客 Passengers（" + t.passengers.length + "/" + view.my_car.seats + "）：" }),
+                t.passengers.length ? t.passengers.join("、") : "尚無 None"])
+        ]);
+        if (t.can_meet) card.append(meetEditor(view, t));
+        wrap.append(card);
+    }
+    return wrap;
+}
+
+/* 集合時間與地點：儲存後可一鍵通知這一段的乘客 */
+function meetEditor(view, t) {
+    const time = el("input", { type: "time", value: t.meet?.time || "", "aria-label": "集合時間 Meeting time" });
+    const place = el("input", { type: "text", maxLength: 80, value: t.meet?.place || "", placeholder: "例如 校門口 e.g. School gate",
+        "aria-label": "集合地點 Meeting place" });
+    const save = async (quiet) => {
+        const body = { date_id: t.date_id, leg: t.leg, time: time.value, place: place.value.trim() };
+        if (body.place.length > 80) { showToast("地點最多 80 字"); return false; }
+        try {
+            await Api.put("api/transport/my-car/meet", body);
+            if (!quiet) showToast("已儲存集合資訊 Saved");
+            t.meet = { time: body.time, place: body.place };
+            return true;
+        } catch (error) {
+            showToast(error.message);
+            return false;
+        }
+    };
+    const saveBtn = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "儲存 Save" });
+    saveBtn.addEventListener("click", () => save(false));
+    const notify = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "通知乘客 Notify",
+        disabled: !t.passengers.length, title: t.passengers.length ? "" : "這一段還沒有乘客" });
+    notify.addEventListener("click", async () => {
+        if (!time.value && !place.value.trim()) { showToast("請先填集合時間或地點"); return; }
+        if (!(await save(true))) return;
+        if (!confirm("把集合資訊發給這一段的 " + t.passengers.length + " 位乘客？")) return;
+        try {
+            const r = await Api.post("api/transport/my-car/meet/notify", { date_id: t.date_id, leg: t.leg });
+            showToast("已通知 " + r.sent + " 位乘客 Sent");
+        } catch (error) {
+            showToast(error.message);
+        }
+    });
+    return el("div", { className: "meet-editor" }, [
+        el("label", { className: "field" }, [el("span", { text: "集合時間 Time" }), time]),
+        el("label", { className: "field meet-place" }, [el("span", { text: "集合地點 Place" }), place]),
+        el("div", { className: "meet-actions" }, [saveBtn, notify])
+    ]);
+}
+
+function renderReceive(view) {
+    const c = view.costs;
+    const box = el("div", { className: "t-cost-block" }, [
+        el("div", { className: "cost-head" }, [bi("合計", "Total", "t-cost-k"), el("span", { className: "cost-total", text: money(c.receive_total) })]),
+        el("p", { className: "small muted", text: "每人每趟：遠程 " + money(view.fares.long) + "、近程 " + money(view.fares.short) + "（由交通負責人設定）" })
+    ]);
+    const ul = el("ul", { className: "cost-list" });
+    for (const e of c.car_receive) {
+        const rides = el("ul", { className: "cost-list sub" }, e.rides.map((r) =>
+            el("li", null, [el("span", { text: formatDay(r.day) + " " + view.labels[r.leg].zh }), el("span", { text: money(r.fare) })])));
+        ul.append(el("li", { className: "debtor" }, [
+            el("div", { className: "debtor-row" }, [el("span", { text: e.debtor + "（" + e.rides.length + " 趟 rides）" }), el("strong", { text: money(e.total) })]),
+            collapsible("明細", "Details", rides)]));
+    }
+    if (!c.car_receive.length) ul.append(el("li", null, [el("span", { className: "muted", text: "目前沒有乘客 No passengers yet" })]));
+    box.append(ul);
+    return box;
+}
+
+/* 駕駛自己設定可載人數與可搭乘的路段。已有乘客的路段不能取消（後端也會檢查）。 */
+function renderMyCarEditor(view) {
+    const legs = Object.keys(view.labels);
+    const onMap = new Map(view.my_drives.map((t) => [t.date_id + "|" + t.leg, t.passengers.length]));
+    const maxRiders = Math.max(0, ...view.my_drives.map((t) => t.passengers.length));
+    const seats = el("input", { type: "number", min: Math.max(1, maxRiders), max: 12, value: String(view.my_car.seats),
+        className: "price-input", "aria-label": "可載乘客數 Seats" });
+    const checks = [];
+    const tbody = el("tbody");
+    for (const d of view.dates) {
+        const cells = legs.map((leg) => {
+            const k = d.id + "|" + leg;
+            const riders = onMap.get(k) || 0;
+            const cb = el("input", { type: "checkbox", checked: onMap.has(k), disabled: view.locked || riders > 0,
+                dataset: { date: String(d.id), leg }, "aria-label": formatDay(d.day) + " " + view.labels[leg].zh });
+            if (riders > 0) cb.title = "已有 " + riders + " 位乘客，不能取消";
+            checks.push(cb);
+            return el("td", { className: "center" }, [cb, riders > 0 ? el("span", { className: "t-meta", text: riders + " 人" }) : null]);
+        });
+        tbody.append(el("tr", null, [el("td", { text: formatDay(d.day) }), ...cells]));
+    }
+    const save = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "儲存 Save", disabled: view.locked });
+    save.addEventListener("click", async () => {
+        const n = Number(seats.value);
+        if (!Number.isInteger(n) || n < 1 || n > 12) { showToast("可載人數請填 1–12 / Seats must be 1–12"); return; }
+        if (n < maxRiders) { showToast("人數不能少於目前乘客數 " + maxRiders + " / Seats cannot be fewer than passengers"); return; }
+        try {
+            await Api.put("api/transport/my-car", {
+                seats: n,
+                legs: checks.filter((x) => x.checked).map((x) => ({ date_id: Number(x.dataset.date), leg: x.dataset.leg }))
+            });
+            showToast("已更新 Updated");
+        } catch (error) {
+            showToast(error.message);
+        }
+        await loadDriving();
+    });
+    return el("details", { className: "t-more my-car-edit" }, [
+        el("summary", null, ["設定我的車", el("span", { className: "en-inline", text: "Set up my car" })]),
+        el("p", { className: "small" }, [bi("勾選你可以載人的日期與路段（就算你當天沒去比賽也可以）。勾選後，你自己這一段的交通會自動設成「自己開車」。已有乘客的路段不能取消。",
+            "Tick the legs you can drive. Your own transport on those legs becomes “I'm driving”. Legs with passengers cannot be removed.")]),
+        el("div", { className: "inline-form" }, [el("label", { className: "field" }, [el("span", { text: "可載乘客數 Seats" }), seats])]),
+        el("div", { className: "table-wrap" }, [el("table", { className: "data-table t-grid" }, [
+            el("thead", null, [el("tr", null, [el("th", { text: "日期 Date" }), ...legs.map((leg) => el("th", null, [view.labels[leg].zh, el("span", { className: "en", text: view.labels[leg].en })]))])]),
+            tbody])]),
+        view.locked ? el("p", { className: "notice small" }, [bi("交通已安排完畢，路段不能修改；需要調整請聯絡交通負責人。", "Transport is arranged. Contact the transport manager.")]) : null,
+        el("div", { className: "modal-actions" }, [save])
+    ]);
+}
+
+/* ---------- 交通管理：分頁 ---------- */
+const TAB_KEY = "transport.manageTab";
+
+function setupTabs() {
+    const tabs = [...document.querySelectorAll(".tab-btn")];
+    const show = (name) => {
+        for (const t of tabs) {
+            const on = t.dataset.tab === name;
+            t.setAttribute("aria-selected", String(on));
+            document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+        }
+        try { sessionStorage.setItem(TAB_KEY, name); } catch { /* 忽略 */ }
+    };
+    for (const t of tabs) t.addEventListener("click", () => show(t.dataset.tab));
+    let saved = null;
+    try { saved = sessionStorage.getItem(TAB_KEY); } catch { /* 忽略 */ }
+    const fromHash = location.hash.replace("#", "");
+    show(tabs.some((t) => t.dataset.tab === fromHash) ? fromHash : (tabs.some((t) => t.dataset.tab === saved) ? saved : tabs[0].dataset.tab));
+}
+
 async function loadManage() {
     try {
         manageData = await Api.get("api/transport/manage/overview");
@@ -339,10 +477,9 @@ async function loadManage() {
     renderManageSettings();
     renderBusTable();
     renderCars();
-    renderUndecided();
+    renderBoard();
     renderActAs();
-    renderBusPayments();
-    renderCarDebts();
+    renderFees(manageData, true, loadManage);
 }
 
 async function manageAct(fn, okMessage) {
@@ -357,18 +494,85 @@ async function manageAct(fn, okMessage) {
     }
 }
 
+/* ---------- 安排看板：每天每一段的車輛（車子形狀）、右側列出其他方式與沒去的人 ---------- */
+let boardDate = null;
+
+function renderBoard() {
+    const box = document.getElementById("board");
+    box.replaceChildren();
+    if (!manageData.board.length) { box.append(el("p", { className: "muted", text: "請先新增比賽日期。" })); return; }
+    box.append(dayPager(manageData.board, renderBoardDay, {
+        key: null, current: boardDate, onChange: (d) => { boardDate = d.id; },
+        label: (d) => {
+            const n = d.legs.reduce((s, l) => s + l.undecided.length, 0);
+            return n ? n + " 人次未選" : "";
+        }
+    }));
+}
+
+function renderBoardDay(d) {
+    const labels = manageData.labels;
+    const main = el("div", { className: "board-main" });
+    if (!d.legs.length) main.append(el("p", { className: "muted", text: "這天沒有人需要交通。" }));
+    for (const leg of d.legs) {
+        const cars = el("div", { className: "car-row" }, leg.cars.map((c) => carShape(c, manageData.meet_legs.includes(leg.leg))));
+        if (!leg.cars.length) cars.append(el("p", { className: "muted small", text: "這一段沒有開放的車" }));
+        const side = el("div", { className: "leg-side" }, [
+            manageData.settings.bus_enabled || leg.minibus.length ? sideList("小巴", leg.minibus, "is-bus") : null,
+            sideList("自行前往", leg.self, "is-self"),
+            sideList("未選擇", leg.undecided, "is-undecided")
+        ]);
+        main.append(el("section", { className: "board-leg" }, [
+            el("h3", { className: "board-leg-title", text: labels[leg.leg].zh }),
+            el("div", { className: "board-leg-body" }, [cars, side])
+        ]));
+    }
+    const aside = el("aside", { className: "board-aside" }, [
+        el("p", { className: "board-count" }, ["出賽球員 ", el("strong", { text: String(d.players) }), " 人",
+            d.staff ? el("span", { className: "muted", text: " · 教練/領隊/隨行 " + d.staff }) : null]),
+        sideList("當天沒有去", d.not_going, "is-absent")
+    ]);
+    return el("div", { className: "board-day" }, [main, aside]);
+}
+
+function sideList(title, names, cls) {
+    return el("div", { className: "side-group " + cls }, [
+        el("p", { className: "side-group-title", text: title + "（" + names.length + "）" }),
+        names.length ? el("ul", { className: "name-chips" }, names.map((n) => el("li", { text: n }))) : el("p", { className: "muted small", text: "—" })
+    ]);
+}
+
+/* 車子形狀：車頂、駕駛座與乘客座位，空位顯示虛線 */
+function carShape(c, showMeet) {
+    const seats = el("div", { className: "car-seats" });
+    seats.append(el("span", { className: "seat is-driver" + (c.driving ? "" : " is-warn"), title: c.driving ? "駕駛" : "駕駛這段沒有選自己開車" },
+        [el("span", { className: "seat-k", text: "駕駛" }), c.driver]));
+    for (const p of c.passengers) seats.append(el("span", { className: "seat", text: p }));
+    for (let i = c.passengers.length; i < c.seats; i++) seats.append(el("span", { className: "seat is-empty", text: "空位" }));
+    const meet = c.meet && (c.meet.time || c.meet.place) ? (c.meet.time || "?") + " · " + (c.meet.place || "?") : "未設定集合";
+    return el("div", { className: "car-shape" + (c.driving ? "" : " is-warn") }, [
+        el("div", { className: "car-roof", "aria-hidden": "true" }),
+        el("div", { className: "car-body" }, [
+            el("p", { className: "car-title" }, [c.driver + " 的車", el("span", { className: "car-cap", text: c.passengers.length + "/" + c.seats })]),
+            seats,
+            showMeet ? el("p", { className: "car-meet", text: "集合：" + meet }) : null,
+            c.driving ? null : el("p", { className: "car-warn", text: "⚠ 駕駛這段沒有選自己開車" })
+        ]),
+        el("div", { className: "car-wheels", "aria-hidden": "true" }, [el("span"), el("span")])
+    ]);
+}
+
+/* ---------- 設定 ---------- */
 function renderManageSettings() {
     const s = manageData.settings;
     document.getElementById("originName").value = s.origin_name;
     document.getElementById("tLocked").checked = s.transport_locked;
     document.getElementById("busEnabled").checked = s.bus_enabled;
-    // 沒有訂小巴時，小巴相關區塊都隱藏
-    for (const id of ["busSection", "busPaySection", "busPayerField"]) document.getElementById(id).hidden = !s.bus_enabled;
+    for (const id of ["busSection", "busPayerField"]) document.getElementById(id).hidden = !s.bus_enabled;
     const payer = document.getElementById("busPayer");
     payer.replaceChildren(el("option", { value: "", text: "尚未指定" }));
     document.getElementById("fareLong").value = String(s.fare_long);
     document.getElementById("fareShort").value = String(s.fare_short);
-    // 小巴代墊人：交通負責人或社長、副社長
     for (const m of manageData.members.filter((x) => x.can_pay_bus)) {
         payer.append(el("option", { value: String(m.id), text: m.name, selected: m.id === s.bus_payer_id }));
     }
@@ -455,14 +659,13 @@ function renderCars() {
             if (confirm("移除 " + car.driver + " 的車？搭這台車的人會變回未選擇。"))
                 manageAct(() => Api.del("api/transport/manage/cars/" + car.id), "已移除");
         });
-        list.append(el("div", { className: "car-card" }, [
-            el("h3", { text: car.driver + " 的車" }),
+        list.append(collapsible(car.driver + " 的車（" + car.seats + " 人座，" + car.legs.length + " 段）", "", el("div", { className: "car-card" }, [
             el("div", { className: "inline-form" }, [el("label", { className: "field" }, [el("span", { text: "可載乘客數" }), seats])]),
-            el("p", { className: "small muted", text: "勾選可搭乘的日期與路段：" }),
+            el("p", { className: "small muted", text: "勾選可搭乘的日期與路段（駕駛本人需要的段會自動設成「自己開車」）：" }),
             el("div", { className: "table-wrap" }, [el("table", { className: "data-table t-grid" }, [
                 el("thead", null, [el("tr", null, [el("th", { text: "日期" }), ...legHeaderCells()])]), tbody])]),
             el("div", { className: "modal-actions" }, [del, save])
-        ]));
+        ]), "car-fold"));
     }
     if (!manageData.cars.length) list.append(el("p", { className: "muted small", text: "目前沒有駕駛。" }));
 }
@@ -478,18 +681,7 @@ document.getElementById("carForm")?.addEventListener("submit", (event) => {
     });
 });
 
-function renderUndecided() {
-    const box = document.getElementById("undecided");
-    box.replaceChildren();
-    let any = false;
-    for (const d of manageData.dates) {
-        if (!d.undecided.length) continue;
-        any = true;
-        box.append(el("p", { className: "small" }, [el("strong", { text: formatDay(d.day) + "（出賽球員 " + d.players + " 人）：" }), d.undecided.join("、")]));
-    }
-    if (!any) box.append(el("p", { className: "muted small", text: "所有人都選好了。" }));
-}
-
+/* ---------- 代成員修改 ---------- */
 function renderActAs() {
     const select = document.getElementById("actAs");
     const prev = select.value;
@@ -503,7 +695,7 @@ document.getElementById("actAs")?.addEventListener("change", (e) => {
     if (id) loadActAs(id); else document.getElementById("actAsBody").replaceChildren();
 });
 
-let actAsDate = null;  // 代改時目前看的日期
+let actAsDate = null;
 
 async function loadActAs(memberId) {
     const body = document.getElementById("actAsBody");
@@ -527,9 +719,29 @@ async function loadActAs(memberId) {
     });
 }
 
-function renderBusPayments() {
+/* ---------- 交通費（交通負責人可標記小巴付款；社長、副社長唯讀） ---------- */
+async function loadFeesOnly() {
+    let data;
+    try {
+        data = await Api.get("api/transport/fees");
+    } catch (error) {
+        showToast(error.message);
+        return;
+    }
+    document.getElementById("feesPanel").hidden = false;
+    document.getElementById("readOnlyNote").hidden = data.can_edit;
+    renderFees(data, data.can_edit, loadFeesOnly);
+}
+
+function renderFees(data, canEdit, reload) {
+    document.getElementById("fareInfo").textContent = "每人每趟車資：遠程 " + money(data.fares.long) + "、近程 " + money(data.fares.short);
+    document.getElementById("busPaySection").hidden = !data.bus_enabled && !data.bus_payments.grand_total;
+    renderBusPayments(data.bus_payments, canEdit, reload);
+    renderCarDebts(data.car_debts);
+}
+
+function renderBusPayments(data, canEdit, reload) {
     const box = document.getElementById("busPayments");
-    const data = manageData.bus_payments;
     const unpaid = data.rows.filter((r) => r.total > 0 && !(r.paid && !r.changed)).length;
     const now = new Date();
     const stamp = now.getFullYear() + "/" + (now.getMonth() + 1) + "/" + now.getDate() + " "
@@ -544,13 +756,18 @@ function renderBusPayments() {
             status.append(el("span", { className: "tag-paid", text: "已付 Paid " + money(r.paid_amount) }));
             if (r.changed) status.append(el("span", { className: "tag-warn", text: "金額已變動" }));
         } else {
-            status.append(el("span", { className: "print-only", text: "未付 Unpaid" }));
+            status.append(el("span", { className: canEdit ? "print-only" : "tag-due", text: "未付 Unpaid" }));
         }
-        const btn = el("button", { type: "button", className: "no-print btn btn-sm " + (r.paid && !r.changed ? "btn-ghost" : "btn-primary"),
-            text: r.paid ? (r.changed ? "以新金額標記" : "取消") : "標記已付" });
-        btn.addEventListener("click", () => manageAct(() => Api.post("api/transport/manage/bus-payments/" + r.member_id,
-            { paid: !r.paid || r.changed })));
-        status.append(btn);
+        if (canEdit) {
+            const btn = el("button", { type: "button", className: "no-print btn btn-sm " + (r.paid && !r.changed ? "btn-ghost" : "btn-primary"),
+                text: r.paid ? (r.changed ? "以新金額標記" : "取消") : "標記已付" });
+            btn.addEventListener("click", async () => {
+                try { await Api.post("api/transport/manage/bus-payments/" + r.member_id, { paid: !r.paid || r.changed }); }
+                catch (error) { showToast(error.message); }
+                await reload();
+            });
+            status.append(btn);
+        }
         tbody.append(el("tr", { className: r.paid && !r.changed ? "is-paid" : "" }, [
             el("td", { text: r.name }),
             el("td", null, [r.days.length ? collapsible(r.days.length + " 天", "", el("div", { className: "pay-nights" },
@@ -563,7 +780,7 @@ function renderBusPayments() {
     box.replaceChildren(
         el("div", { className: "print-only print-head" }, [el("h2", { text: "小巴費付款明細 Minibus payments" }),
             el("p", { text: "產生時間 Generated: " + stamp + " · 代墊人 Payer: " + (data.payer || "—") })]),
-        el("div", { className: "pay-tools no-print" }, [el("span", { className: "small", text: "代墊人：" + (data.payer || "尚未指定（請在基本設定選擇）") }), pdf]),
+        el("div", { className: "pay-tools no-print" }, [el("span", { className: "small", text: "代墊人：" + (data.payer || "尚未指定") }), pdf]),
         el("div", { className: "pay-summary" }, [
             el("div", null, [bi("應收總額", "Total due", "pay-k"), el("strong", { text: money(data.grand_total) })]),
             el("div", null, [bi("已收", "Received", "pay-k"), el("strong", { text: money(data.paid_total) })]),
@@ -574,11 +791,11 @@ function renderBusPayments() {
             tbody])]));
 }
 
-function renderCarDebts() {
+function renderCarDebts(debts) {
     const box = document.getElementById("carDebts");
     box.replaceChildren();
-    if (!manageData.car_debts.length) { box.append(el("p", { className: "muted small", text: "目前沒有人搭成員的車。" })); return; }
-    for (const dv of manageData.car_debts) {
+    if (!debts.length) { box.append(el("p", { className: "muted small", text: "目前沒有人搭成員的車。" })); return; }
+    for (const dv of debts) {
         const ul = el("ul", { className: "cost-list" });
         for (const e of dv.debtors) ul.append(el("li", null, [el("span", { text: e.debtor + "（" + e.rides.length + " 趟）" }), el("span", { text: money(e.total) })]));
         box.append(el("div", { className: "t-cost-block" }, [
@@ -588,7 +805,7 @@ function renderCarDebts() {
 }
 
 /* ---------- Event binding ---------- */
-document.getElementById("logoutBtn").addEventListener("click", async () => {
+document.getElementById("logoutBtn")?.addEventListener("click", async () => {
     try { await Api.post("api/logout"); } catch { /* 忽略 */ }
     location.replace("./");
 });

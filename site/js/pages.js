@@ -16,11 +16,11 @@ async function initPage() {
         return;
     }
     if (!session.member && !session.is_admin) { location.replace("./"); return; }
-    const m = session.member;
+    const m = session.is_admin ? null : session.member;
     const perms = session.is_admin ? ["lodging", "officer", "transport"] : (m ? m.perms : []);
     const canRoster = perms.length > 0 || Boolean(m && (m.role === "coach" || m.role === "leader"));
     // 沒有權限就回到一般頁面（後端也會再檢查）
-    const need = { payments: perms.includes("lodging"), history: perms.length > 0, roster: canRoster, assign: perms.includes("officer") };
+    const need = { payments: perms.includes("lodging") || perms.includes("officer"), history: perms.length > 0, roster: canRoster, assign: perms.includes("officer") };
     if (need[PAGE] === false) { location.replace("./"); return; }
 
     mountNav(session, PAGE);
@@ -29,7 +29,10 @@ async function initPage() {
         document.getElementById("meBox").hidden = false;
     }
     document.getElementById("main").hidden = false;
-    if (PAGE === "payments") await loadPayments(document.getElementById("paymentsBody"));
+    if (PAGE === "payments") {
+        if (!perms.includes("lodging")) document.getElementById("payReadOnly").hidden = false;
+        await loadPayments(document.getElementById("paymentsBody"));
+    }
     if (PAGE === "roster") await loadRoster();
     if (PAGE === "history") await loadHistory(true);
     if (PAGE === "assign") await loadAssign();

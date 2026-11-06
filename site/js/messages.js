@@ -23,10 +23,11 @@ async function init() {
         document.getElementById("meBox").hidden = false;
     }
     document.getElementById("main").hidden = false;
-    await load(true);
+    await load();
 }
 
-async function load(markRead) {
+/* 未讀訊息不會自動變成已讀：看完後按「標為已讀」或「全部標為已讀」。 */
+async function load() {
     try {
         msgData = await Api.get("api/messages");
     } catch (error) {
@@ -35,11 +36,18 @@ async function load(markRead) {
     }
     renderCompose();
     renderList();
-    // 打開通知頁就把目前的訊息標成已讀（畫面上仍會先標示哪些是新的）
-    if (markRead && msgData.messages.some((m) => m.unread)) {
-        try { await Api.post("api/messages/read"); } catch { /* 忽略 */ }
-        refreshUnread();
+    document.getElementById("readAllBtn").hidden = !msgData.messages.some((m) => m.unread);
+    refreshUnread();
+}
+
+async function markRead(path) {
+    try {
+        await Api.post(path);
+    } catch (error) {
+        showToast(error.message);
+        return;
     }
+    await load();
 }
 
 function renderCompose() {
@@ -76,7 +84,9 @@ function renderList() {
                 m.unread ? el("span", { className: "msg-new", text: "新 New" }) : null,
                 el("span", { className: "msg-time", text: when })
             ]),
-            el("p", { className: "msg-body", text: m.body })
+            el("p", { className: "msg-body", text: m.body }),
+            m.unread ? el("div", { className: "msg-actions" }, [el("button", { type: "button", className: "btn btn-ghost btn-sm",
+                text: "✓ 標為已讀 Mark as read", onclick: () => markRead("api/messages/" + m.id + "/read") })]) : null
         ]));
     }
 }
@@ -98,16 +108,18 @@ document.getElementById("composeForm").addEventListener("submit", async (e) => {
         document.getElementById("msgBody").value = "";
         document.getElementById("msgCount").textContent = "0 / 1000";
         showToast("已發送 Sent");
-        await load(false);
+        await load();
     } catch (error) {
         showToast(error.message);
     }
 });
 
-for (const btn of document.querySelectorAll(".msg-filters button")) {
+document.getElementById("readAllBtn").addEventListener("click", () => markRead("api/messages/read"));
+
+for (const btn of document.querySelectorAll(".msg-filters button[data-filter]")) {
     btn.addEventListener("click", () => {
         filter = btn.dataset.filter;
-        for (const b of document.querySelectorAll(".msg-filters button")) b.classList.toggle("is-active", b === btn);
+        for (const b of document.querySelectorAll(".msg-filters button[data-filter]")) b.classList.toggle("is-active", b === btn);
         renderList();
     });
 }

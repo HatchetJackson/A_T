@@ -13,9 +13,8 @@
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <h1 class="brand">住宿管理</h1>
+      <h1 class="brand" id="adminTitle">管理頁</h1>
       <div class="me">
-        <a class="btn btn-ghost btn-sm" href="./">成員頁面</a>
         <button type="button" class="btn btn-ghost btn-sm" id="adminLogoutBtn" hidden>登出</button>
       </div>
     </div>
@@ -27,9 +26,12 @@
       <p class="muted">僅限設定為管理員的 Google 帳號。</p>
       <p class="form-error" id="loginMsg" role="alert"></p>
       <a class="btn btn-primary" href="auth/google/login">使用 Google 登入</a>
+      <button type="button" class="btn btn-ghost" id="toAdminBtn" hidden>你已登入管理員：切換到管理員模式</button>
     </section>
 
     <div id="adminPanel" hidden>
+      <p class="notice small" id="lodgingNote" hidden>你是住宿負責人：可以設定階段與旅館、房型、房間與分配。比賽日期與成員名單由管理員設定。</p>
+
       <section class="card">
         <h2>階段與旅館</h2>
         <form id="settingsForm" class="stack" novalidate>
@@ -46,7 +48,7 @@
         </form>
       </section>
 
-      <section class="card">
+      <section class="card" data-admin-only>
         <h2>比賽日期</h2>
         <form id="dateForm" class="range-form" novalidate>
           <label class="field"><span>開始日期</span><input type="date" id="dateStart" required></label>
@@ -57,7 +59,7 @@
         <ul class="chip-list" id="dateList"></ul>
       </section>
 
-      <section class="card">
+      <section class="card" data-admin-only>
         <h2>成員名單</h2>
         <form id="memberForm" class="stack" novalidate>
           <label class="field">
@@ -93,12 +95,13 @@
 
       <section class="card">
         <h2>每日房間與出席</h2>
+        <p class="muted small">一次顯示一天，可用上一天／下一天或下拉選單切換。</p>
         <div id="dayPanels"></div>
       </section>
 
-      <section class="card">
+      <section class="card" data-admin-only>
         <h2>付款管理</h2>
-        <p class="muted small">社長、副社長與住宿負責人在「住宿付款管理」頁也看得到這個表格，可以標記付款。</p>
+        <p class="muted small">住宿負責人在「住宿費」頁也可以標記付款；社長、副社長只能查看。</p>
         <div id="paymentsBody"></div>
       </section>
     </div>

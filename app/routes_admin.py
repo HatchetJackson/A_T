@@ -1,7 +1,7 @@
 """管理端 API：只有 ADMIN_EMAILS 中的 Google 帳號可以呼叫。"""
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -9,17 +9,19 @@ from sqlalchemy.orm import Session
 from . import services as sv
 from . import history as hs
 from . import transport as tp
-from .db import (Assignment, Attendance, Car, CarLeg, CompetitionDate, Member,
+from .db import (Assignment, Attendance, Car, CarLeg, CarMeet, CompetitionDate, MatchInfo, Member,
                  MinibusDay, MinibusLeg, Room, RoomType, TransportChoice, get_db)
 from .schemas import (DateRangeCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
                       RoomTypeCreate, RoomTypePrice, SettingsUpdate, PositionsUpdate,
                       AssignMember, ReserveRoom, RoleUpdate)
-from .security import current_admin, generate_code, hash_code
+from .security import current_admin, current_lodging_manager, generate_code, hash_code
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(current_admin)])
+# 住宿相關設定（階段、旅館、房型、房間、分房）：住宿負責人與管理員都可以用，路徑相同
+lodging = APIRouter(prefix="/api/admin", dependencies=[Depends(current_lodging_manager)])
 
 
-@router.get("/overview")
+@lodging.get("/overview")
 def overview(db: Session = Depends(get_db)):
     s = sv.settings(db)
     members = list(db.scalars(select(Member).order_by(Member.name)))
@@ -47,7 +49,7 @@ def overview(db: Session = Depends(get_db)):
     }
 
 
-@router.put("/settings")
+@lodging.put("/settings")
 def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)):
     s = sv.settings(db)
     s.phase, s.hotel_name, s.hotel_address, s.hotel_phone = (
@@ -86,6 +88,8 @@ def delete_date(date_id: int, db: Session = Depends(get_db)):
     db.execute(delete(Room).where(Room.date_id == date_id))
     db.execute(delete(TransportChoice).where(TransportChoice.date_id == date_id))
     db.execute(delete(CarLeg).where(CarLeg.date_id == date_id))
+    db.execute(delete(CarMeet).where(CarMeet.date_id == date_id))
+    db.execute(delete(MatchInfo).where(MatchInfo.date_id == date_id))
     db.execute(delete(MinibusLeg).where(MinibusLeg.date_id == date_id))
     db.execute(delete(MinibusDay).where(MinibusDay.date_id == date_id))
     db.execute(delete(Attendance).where(Attendance.date_id == date_id))
@@ -153,6 +157,7 @@ def delete_member(member_id: int, db: Session = Depends(get_db)):
     if car_ids:
         db.execute(delete(TransportChoice).where(TransportChoice.car_id.in_(car_ids)))
         db.execute(delete(CarLeg).where(CarLeg.car_id.in_(car_ids)))
+        db.execute(delete(CarMeet).where(CarMeet.car_id.in_(car_ids)))
         db.execute(delete(Car).where(Car.id.in_(car_ids)))
     settings_row = sv.settings(db)
     if settings_row.bus_payer_id == member_id:
@@ -163,7 +168,7 @@ def delete_member(member_id: int, db: Session = Depends(get_db)):
 
 
 # ---- 房型與房間 ----
-@router.post("/room-types")
+@lodging.post("/room-types")
 def add_room_type(body: RoomTypeCreate, db: Session = Depends(get_db)):
     db.add(RoomType(name=body.name, capacity=body.capacity, price=body.price))
     try:
@@ -174,7 +179,7 @@ def add_room_type(body: RoomTypeCreate, db: Session = Depends(get_db)):
     return {"ok": True}
 
 
-@router.put("/room-types/{type_id}")
+@lodging.put("/room-types/{type_id}")
 def update_room_price(type_id: int, body: RoomTypePrice, db: Session = Depends(get_db)):
     t = db.get(RoomType, type_id)
     if t is None:
@@ -206,7 +211,7 @@ def set_positions(member_id: int, body: PositionsUpdate, db: Session = Depends(g
     return {"ok": True}
 
 
-@router.delete("/room-types/{type_id}")
+@lodging.delete("/room-types/{type_id}")
 def delete_room_type(type_id: int, db: Session = Depends(get_db)):
     used = db.scalar(select(func.count()).select_from(Room).where(Room.room_type_id == type_id))
     if used:
@@ -216,7 +221,7 @@ def delete_room_type(type_id: int, db: Session = Depends(get_db)):
     return {"ok": True}
 
 
-@router.post("/rooms")
+@lodging.post("/rooms")
 def add_rooms(body: RoomsCreate, db: Session = Depends(get_db)):
     t = db.get(RoomType, body.room_type_id)
     if db.get(CompetitionDate, body.date_id) is None or t is None:
@@ -231,12 +236,12 @@ def add_rooms(body: RoomsCreate, db: Session = Depends(get_db)):
     return {"ok": True}
 
 
-@router.delete("/rooms/{room_id}")
-def delete_room(room_id: int, db: Session = Depends(get_db)):
+@lodging.delete("/rooms/{room_id}")
+def delete_room(room_id: int, request: Request, db: Session = Depends(get_db)):
     room = db.get(Room, room_id)
     if room:
         for a in db.scalars(select(Assignment).where(Assignment.room_id == room_id)):
-            hs.log(db, db.get(Member, a.member_id), "room", a.date_id, room.label, "未選房", "管理員（刪除房間）")
+            hs.log(db, db.get(Member, a.member_id), "room", a.date_id, room.label, "未選房", hs.actor_of(request, db) + "（刪除房間）")
     db.execute(delete(Assignment).where(Assignment.room_id == room_id))
     db.execute(delete(Room).where(Room.id == room_id))
     db.commit()
@@ -249,8 +254,8 @@ def _same_label_rooms(db: Session, room: Room) -> list[Room]:
                            .where(Room.label == room.label).order_by(CompetitionDate.day)))
 
 
-@router.post("/rooms/{room_id}/assign")
-def assign_member(room_id: int, body: AssignMember, db: Session = Depends(get_db)):
+@lodging.post("/rooms/{room_id}/assign")
+def assign_member(room_id: int, body: AssignMember, request: Request, db: Session = Depends(get_db)):
     """管理員把指定成員放進房間；不受「開放選房」階段與保留限制。"""
     room = db.scalar(select(Room).where(Room.id == room_id).with_for_update())
     if room is None or db.get(Member, body.member_id) is None:
@@ -281,14 +286,14 @@ def assign_member(room_id: int, body: AssignMember, db: Session = Depends(get_db
             db.delete(current)
             db.flush()
         db.add(Assignment(room_id=r.id, member_id=body.member_id, date_id=r.date_id))
-        hs.log(db, db.get(Member, body.member_id), "room", r.date_id, before_label, r.label, "管理員")
+        hs.log(db, db.get(Member, body.member_id), "room", r.date_id, before_label, r.label, hs.actor_of(request, db))
         db.flush()
         done.append(day)
     db.commit()
     return {"assigned": done, "skipped_full": skipped}
 
 
-@router.put("/rooms/{room_id}/reserve")
+@lodging.put("/rooms/{room_id}/reserve")
 def reserve_room(room_id: int, body: ReserveRoom, db: Session = Depends(get_db)):
     room = db.get(Room, room_id)
     if room is None:
@@ -300,11 +305,11 @@ def reserve_room(room_id: int, body: ReserveRoom, db: Session = Depends(get_db))
     return {"updated": len(targets)}
 
 
-@router.delete("/assignments/{assignment_id}")
-def remove_assignment(assignment_id: int, db: Session = Depends(get_db)):
+@lodging.delete("/assignments/{assignment_id}")
+def remove_assignment(assignment_id: int, request: Request, db: Session = Depends(get_db)):
     a = db.get(Assignment, assignment_id)
     if a:
-        hs.log(db, db.get(Member, a.member_id), "room", a.date_id, db.get(Room, a.room_id).label, "未選房", "管理員")
+        hs.log(db, db.get(Member, a.member_id), "room", a.date_id, db.get(Room, a.room_id).label, "未選房", hs.actor_of(request, db))
     db.execute(delete(Assignment).where(Assignment.id == assignment_id))
     db.commit()
     return {"ok": True}

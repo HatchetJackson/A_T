@@ -189,7 +189,9 @@ def test_prices_viewer_payments(admin):
     assert cs["Boss"].post(f"/api/payments/{ids['P1']}", json={"paid": True}).status_code == 200
     assert cs["P1"].get("/api/board").json()["my_cost"]["paid"] is True
     # 檢視者不能動管理功能
-    assert cs["Boss"].get("/api/admin/overview").status_code == 403
+    # 住宿負責人可以管理住宿（房型、房間、分配），但不能動日期與成員
+    assert cs["Boss"].get("/api/admin/overview").status_code == 200
+    assert cs["Boss"].post("/api/admin/members", json={"name": "X"}).status_code == 403
     # 金額變動要提醒
     admin.put(f"/api/admin/room-types/{tid}", json={"price": 3600})
     c = cs["P1"].get("/api/board").json()["my_cost"]

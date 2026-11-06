@@ -6,6 +6,8 @@ const adminPanel = document.getElementById("adminPanel");
 const codeDialog = document.getElementById("codeDialog");
 let state = null;
 let lastCodesText = "";
+let session = null;
+let fullAdmin = false;  // true：管理員模式；false：住宿負責人（只有住宿相關功能）
 
 async function init() {
     const params = new URLSearchParams(location.search);
@@ -16,8 +18,24 @@ async function init() {
         history.replaceState(null, "", location.pathname);
     }
     try {
-        const info = await Api.loadSession();
-        if (!info.is_admin) { loginPanel.hidden = false; return; }
+        session = await Api.loadSession();
+        fullAdmin = session.is_admin;
+        const lodgingManager = !fullAdmin && session.member && session.member.perms.includes("lodging");
+        if (!fullAdmin && !lodgingManager) {
+            loginPanel.hidden = false;
+            // 已用 Google 登入管理員、但目前在成員模式：由使用者自己切換
+            if (session.can_admin) {
+                const btn = document.getElementById("toAdminBtn");
+                btn.hidden = false;
+                btn.addEventListener("click", () => switchMode("admin"));
+            }
+            if (session.member) mountNav(session, "admin");
+            return;
+        }
+        document.getElementById("adminTitle").textContent = fullAdmin ? "管理頁" : "住宿管理";
+        document.title = fullAdmin ? "管理頁" : "住宿管理";
+        for (const node of document.querySelectorAll("[data-admin-only]")) node.hidden = !fullAdmin;
+        document.getElementById("lodgingNote").hidden = fullAdmin;
         await refresh();
     } catch (error) {
         if (error.status === 403) { loginPanel.hidden = false; return; }
@@ -34,14 +52,16 @@ async function refresh() {
     }
     loginPanel.hidden = true;
     adminPanel.hidden = false;
-    if (!document.getElementById("sidebar")) mountNav({ member: null, is_admin: true }, "admin");
-    document.getElementById("adminLogoutBtn").hidden = false;
+    if (!document.getElementById("sidebar")) mountNav(session, fullAdmin ? "admin" : "lodgingManage");
+    document.getElementById("adminLogoutBtn").hidden = !fullAdmin;
     renderSettings();
-    renderDates();
-    renderMembers();
     renderTypes();
     renderDayPanels();
-    loadPayments(document.getElementById("paymentsBody"));
+    if (fullAdmin) {
+        renderDates();
+        renderMembers();
+        loadPayments(document.getElementById("paymentsBody"));
+    }
 }
 
 /* 包裝所有寫入動作：成功提示 + 重新載入，失敗顯示後端訊息 */
@@ -236,7 +256,14 @@ function renderDayPanels() {
     wrap.replaceChildren();
     if (state.dates.length === 0) { wrap.append(el("p", { className: "muted", text: "請先新增比賽日期。" })); return; }
 
-    for (const d of state.dates) {
+    wrap.append(dayPager(state.dates, renderDayPanel, {
+        key: "admin.selectedDate",
+        label: (d) => d.lodging ? "住" : ""
+    }));
+}
+
+function renderDayPanel(d) {
+    {
         const panel = el("div", { className: "day-panel" });
         const c = d.counts;
         panel.append(el("h3", null, [formatDay(d.day), " ",
@@ -274,8 +301,7 @@ function renderDayPanels() {
                 stat(c.group + c.self + c.day_trip, "會去", true), stat(c.absent, "沒有去"), stat(c.unfilled, "未填寫")
             ]));
             if (unfilledList.length) panel.append(el("p", { className: "small" }, ["未填寫：", unfilledList.map((m) => m.name).join("、")]));
-            wrap.append(panel);
-            continue;
+            return panel;
         }
         panel.append(el("div", { className: "stats" }, [
             stat(c.group, "一起訂", true), stat(c.self, "自己訂"), stat(c.day_trip, "當日返回"), stat(c.unfilled, "未填寫")
@@ -321,7 +347,7 @@ function renderDayPanels() {
             grid.append(renderAdminRoom(room, d, list, groupMembers));
         }
         panel.append(grid);
-        wrap.append(panel);
+        return panel;
     }
 }
 

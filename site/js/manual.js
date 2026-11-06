@@ -3,143 +3,144 @@
  */
 "use strict";
 
-/* 每份說明：title、who（誰會看到）、modules（功能模組 → 能做什麼、怎麼做） */
+/* 每份說明：icon、title、intro、modules。
+ * module：icon、name、where（在哪裡找到）、steps（怎麼做）、tips（小提醒）、warn（要特別注意）。
+ * 只寫這個網站特有的操作，登入、翻頁這類基本操作不另外說明。 */
 const GUIDES = {
     member: {
-        title: ["一般功能（球員、隨行人員）", "General guide"],
-        intro: ["登入後可以填寫出席、選房間、選交通方式，並查看自己的費用。隨行人員（例如家屬）的用法也相同，只是不會被算進出賽球員。",
-            "Fill in attendance, pick rooms and transport, and check your costs. Companions use the same features but are not counted as players."],
+        icon: "🙋", title: ["一般功能", "General guide"],
+        intro: ["球員與隨行人員（例如家屬）都用這份。隨行人員的用法相同，只是不會被算進出賽球員人數。",
+            "For players and companions. Companions are not counted as players."],
         modules: [
-            { name: ["登入", "Log in"], steps: [
-                ["打開網站，在視窗中選自己的名字，輸入負責人私訊給你的 6 碼個人碼。", "Choose your name and enter the 6-character code from the organizer."],
-                ["個人碼請自己保管；忘記了請找負責人重設。", "Keep your code private. Ask the organizer to reset it if you forget."]] },
-            { name: ["住宿：填寫出席", "Lodging: attendance"], steps: [
-                ["第一次登入會跳出出席視窗，每一天都要選一個選項。", "On first login, answer every date."],
-                ["當晚需要住宿的日期可選：和大家一起訂、自己訂、當日返回、沒有去。不需住宿的日期只有：會去、沒有去。", "Nights with lodging: book with team / book myself / day trip / not attending. Other days: attending / not attending."],
-                ["如果那天只是來住、不比賽，選一起訂或自己訂後再勾「這天只住宿，不去比賽」。", "If you only stay that night without competing, tick “Staying only”."],
-                ["之後要修改，按頁首的「修改出席」。名單鎖定後就不能再改，請聯絡負責人。", "Use “Edit” in the header to change. After the list is locked, contact the organizer."],
-                ["⚠️ 負責人訂完房後才改選項，可能仍需負擔已訂房間的費用（系統會留下變更紀錄）。", "⚠️ Changing after rooms are booked may still require you to pay (changes are recorded)."]] },
-            { name: ["住宿：看名單與選房", "Lodging: lists and rooms"], steps: [
-                ["每次顯示一天，用「‹ 上一天／下一天 ›」、下拉選單或在手機左右滑動切換。", "One day at a time: use ‹ ›, the dropdown, or swipe."],
-                ["點數字方塊可以看名單；開放選房後，一起訂名單中綠色是已選房、橘紅色是還沒選房。", "Tap a number to see names. Green = room chosen, orange-red = no room yet."],
-                ["開放選房時，在你「一起訂」的晚上按「住這間」加入，可以換房或離開。顯示「保留」的房間由負責人安排，不能自行選。", "When open, tap “Join” on nights you book with the team. Reserved rooms are assigned by the organizer."],
-                ["「我的住宿費」會列出每晚金額：房價 ÷ 實際入住人數，有人換房時會變動。", "“My lodging cost” = room price ÷ current occupants; it changes when people move."]] },
-            { name: ["交通", "Transport"], steps: [
-                ["系統會依你的出席與住宿，自動列出你每天需要的路段（例如 學校 → 比賽場地）。", "The legs you need each day are listed automatically from your attendance."],
-                ["每一段選一種方式：小巴（有開時）、搭某位成員的車、自行前往。已滿的選項不能選。", "Pick minibus (if available), a member’s car, or on your own for each leg."],
-                ["「我的交通費」會顯示：小巴費要付給代墊人多少、搭車費要付給哪位駕駛多少。", "“My transport cost” shows what to pay the minibus payer and each driver."],
-                ["交通鎖定後無法自行修改，請聯絡交通負責人。", "After transport is locked, contact the transport manager."]] },
-            { name: ["注意事項", "Notes"], steps: [
-                ["出發前看「注意事項」，確認要帶的東西。勾選框只是幫你自己確認，不會儲存。", "Check “Notes” before leaving. Checkboxes are just for you."]] },
-            { name: ["通知", "Messages"], steps: [
-                ["側邊欄「通知」旁的紅色數字是未讀訊息數；手機上選單按鈕會出現黃點。", "The red number next to “Messages” shows unread messages."],
-                ["訊息分成：公告（給所有人）、私訊（只給你）、系統（例如你的交通因車輛取消需要重新選擇）。", "Announcements, direct messages, and system notices."],
-                ["打開通知頁就會標成已讀；可以用「未讀」「系統」篩選。", "Opening the page marks messages as read. Use the filters to find them."]] }
+            { icon: "🗓", name: ["填寫出席", "Attendance"], where: ["住宿頁 → 頁首「修改出席」", "Lodging → Edit"], steps: [
+                ["每一天都要選一個選項。需要住宿的晚上可選：和大家一起訂、自己訂、當日返回、沒有去；不需住宿的日子只有：會去、沒有去。", "Answer every date. Nights with lodging have four options; other days have two."],
+                ["那天只來住、不比賽：選一起訂或自己訂後，再勾「這天只住宿，不去比賽」。", "Staying only? Tick “Staying only, not competing”."]],
+              warn: [["負責人訂完房後才改選項，可能仍要負擔已訂房間的費用；每次修改都會留下紀錄。", "Changing after booking may still cost you; every change is recorded."]] },
+            { icon: "🛏", name: ["看名單與選房", "Lists and rooms"], where: ["側邊欄 → 住宿", "Sidebar → Lodging"], steps: [
+                ["點數字方塊可以看每一類的名單；一起訂名單裡綠色是已選房、橘紅色是還沒選房。", "Tap a number to see names. Green = room chosen, orange-red = not yet."],
+                ["開放選房後，在你「一起訂」的晚上按「住這間」加入，可以換房或離開。", "When rooms open, tap “Join” on your team-booking nights."]],
+              tips: [["標示「保留」的房間由負責人安排，不能自己選入或離開。", "Reserved rooms are assigned by the organizer."],
+                ["「我的住宿費」＝房價 ÷ 實際入住人數，有人換房時會跟著變動。", "Your cost = room price ÷ current occupants."]] },
+            { icon: "🚐", name: ["選交通", "Transport"], where: ["側邊欄 → 交通", "Sidebar → Transport"], steps: [
+                ["系統會依你的出席與住宿，自動列出你每天需要的路段（例如 學校 → 比賽場地）。", "Your legs are listed automatically from your attendance."],
+                ["每一段選一種：小巴（有開時）、搭某位成員的車、自行前往。已滿的選項不能選。", "Choose minibus, a member’s car, or on your own for each leg."],
+                ["「我的交通費」會列出小巴費要付給代墊人多少、搭車費要付給哪位駕駛多少。", "“My transport cost” shows what to pay and to whom."]],
+              tips: [["交通負責人設為「安排完畢」後，你只會看到自己的交通方式、同車的人，以及駕駛設定的集合時間與地點，不能再自己修改。", "Once arranged, you only see your own transport and meeting info, and cannot change it."]] },
+            { icon: "📋", name: ["注意事項與比賽資訊", "Notes and match info"], where: ["側邊欄 → 注意事項", "Sidebar → Notes"], steps: [
+                ["上方「比賽資訊」每天一張卡片：對手、球衣顏色、比賽時間，以及球員要到場集合的時間。", "Match cards show opponent, jersey, kick-off and assembly time."],
+                ["下方是要帶的東西；勾選框只是幫你自己確認，不會儲存。", "Below is the packing list; checkboxes are not saved."]] },
+            { icon: "🔔", name: ["通知", "Messages"], where: ["側邊欄 → 通知（紅色數字是未讀數）", "Sidebar → Messages"], steps: [
+                ["訊息分成：公告（給所有人）、私訊（只給你，包含駕駛發的集合通知）、系統（例如你的車被取消，要重新選擇）。", "Announcements, direct messages (incl. meeting notices) and system notices."],
+                ["看完後按該則的「標為已讀」，或按「全部標為已讀」，未讀數字才會消失。", "Press “Mark as read” (or “Mark all read”) to clear the unread count."]] }
         ]
     },
     coach: {
-        title: ["教練／領隊", "Coaches and leaders"],
-        intro: ["權限和球員相同，另外可以看球員出席名單；不會被算進「出賽球員」人數。教練還可以發訊息。", "Same as players, plus the player roster. Coaches can also send messages."],
+        icon: "🧢", title: ["教練／領隊", "Coaches and leaders"],
+        intro: ["權限和球員相同，另外可以看球員出席名單；不會被算進出賽球員人數。教練還可以發訊息。", "Same as players, plus the roster. Coaches can send messages."],
         modules: [
-            { name: ["發送訊息（教練）", "Sending messages (coaches)"], steps: [
-                ["到「通知」頁，在「發送訊息」選收件人：所有人，或某一位成員。", "On Messages, choose Everyone or one member."],
-                ["輸入內容（最多 1000 字，可以換行），按「發送」並確認。領隊目前不能發訊息。", "Write up to 1000 characters and press Send. Leaders cannot send."]] },
-            { name: ["球員出席名單", "Player roster"], steps: [
-                ["在側邊欄「教練／領隊」區塊點「球員出席名單」。", "Open “Player roster” in the sidebar."],
-                ["上方總覽表列出每天會去比賽、不去、未填寫的人數；下方可逐日查看名單。", "The summary shows counts per day; below are the names for each day."],
-                ["名單只包含球員，不含教練、領隊與接送駕駛。住宿頁每天的卡片中也有同一份名單。", "Players only. The same roster also appears on each lodging day card."]] },
-            { name: ["領隊攜帶物品", "Leader items"], steps: [
-                ["「注意事項」中有「領隊與幹部」標籤的區塊，是你們需要準備的東西（例如在學證明表）。", "Sections tagged “Leaders” in Notes list what you must bring."]] }
+            { icon: "👥", name: ["球員出席名單", "Player roster"], where: ["側邊欄 → 教練／領隊 → 球員出席名單", "Sidebar → Roster"], steps: [
+                ["總覽表列出每天會去、不去、未填寫的人數；下方可逐日查看名單。", "Counts per day, then names for each day."]],
+              tips: [["名單只包含球員，不含教練、領隊、隨行人員與接送駕駛。", "Players only."]] },
+            { icon: "✉️", name: ["發送訊息（教練）", "Messages (coaches)"], where: ["側邊欄 → 通知 → 發送訊息", "Messages → Send"], steps: [
+                ["收件人選「所有人」或某一位成員，內容最多 1000 字，可換行。", "Send to everyone or one member, up to 1000 characters."]],
+              tips: [["領隊目前不能發訊息。", "Leaders cannot send messages."]] },
+            { icon: "🎒", name: ["領隊攜帶物品", "Leader items"], where: ["側邊欄 → 注意事項", "Notes"], steps: [
+                ["有「領隊與幹部」標籤的區塊，是你們要準備的東西（例如在學證明）。", "Sections tagged “Leaders” are what you must bring."]] }
         ]
     },
     driver: {
-        title: ["駕駛", "Drivers"],
-        intro: ["由交通負責人設定為駕駛後，你可以設定自己的車可以載人的路段與人數，並看到要載誰、可以收多少車資。", "Once added as a driver, you can choose your legs and seats and see your passengers and fares."],
+        icon: "🚗", title: ["駕駛", "Drivers"],
+        intro: ["由交通負責人設定為駕駛後，側邊欄會出現「我的開車行程」。你在這裡管理每天的行程、集合資訊、你的車，以及可以收到的車資。",
+            "Once you are a driver, use “My driving” for trips, meeting info, your car and fares."],
         modules: [
-            { name: ["我的開車行程", "My driving schedule"], steps: [
-                ["在側邊欄「駕駛」區塊點「我的開車行程」，會列出每一趟的日期、路段、乘客。", "Open “My driving” to see each trip and its passengers."],
-                ["就算你那天沒去比賽，只要開放了路段，別人也可以選你的車（例如晚上接送）。", "Even on days you don’t compete, others can ride if you open those legs."]] },
-            { name: ["設定我的車", "Set up my car"], steps: [
-                ["展開「設定我的車」，修改可載乘客數，並勾選可以載人的日期與路段，按「儲存」。", "Open “Set up my car”, set seats and tick legs, then Save."],
-                ["車資由交通負責人統一設定（遠程／近程兩種），你不能修改。", "Fares (long / short) are set by the transport manager."],
-                ["已有乘客的路段不能取消，人數也不能少於乘客數；需要調整請先和乘客協調或聯絡交通負責人。", "Legs with passengers cannot be removed; talk to your passengers or the transport manager."]] },
-            { name: ["收車資", "Collecting fares"], steps: [
-                ["「我可以收到的車資」列出每位乘客要付你多少，請直接向乘客收取。", "“Fares I receive” lists what each passenger owes you."]] },
-            { name: ["乘客變動通知", "Passenger notices"], steps: [
-                ["有人選擇搭你的車、換車或取消，或因為出席變更不再搭你的車時，你會在「通知」收到系統訊息。", "You get a system message when someone joins, leaves or no longer needs your car."]] }
+            { icon: "🗓", name: ["每天的開車行程", "Daily trips"], where: ["側邊欄 → 駕駛 → 我的開車行程", "Sidebar → My driving"], steps: [
+                ["每天一張卡片，列出你這天要開的每一段與乘客（目前人數／可載人數）。", "Each day lists your legs and passengers."],
+                ["你的車有開放某一段、而你自己也需要那一段時，你的交通會自動設成「自己開車」。", "If you also need a leg your car serves, your own transport is set to “I'm driving”."]],
+              warn: [["如果你把自己的交通改成不開車，交通負責人、社長、副社長和這段的乘客都會收到通知。", "If you switch away from driving, managers and your passengers are notified."]] },
+            { icon: "📍", name: ["集合時間地點與一鍵通知", "Meeting info and notify"], where: ["我的開車行程 → 每一段的「集合時間／集合地點」", "My driving → each leg"], steps: [
+                ["出發的路段（學校 → 住宿處、學校 → 比賽場地、住宿處 → 比賽場地）可以填集合時間與地點，按「儲存」。", "For departure legs, fill in the time and place and press Save."],
+                ["按「通知乘客」會把集合資訊私訊給這一段搭你車的所有乘客（會先自動儲存）。", "“Notify” sends the meeting info to this leg’s passengers."]],
+              tips: [["乘客在交通頁也看得到你設定的集合資訊；改了時間地點記得再通知一次。", "Passengers also see it on their Transport page; notify again after changes."]] },
+            { icon: "🔧", name: ["設定我的車", "My car"], where: ["我的開車行程 → 設定我的車", "My driving → Set up my car"], steps: [
+                ["修改可載乘客數，勾選可以載人的日期與路段（就算你當天沒去比賽也可以，例如晚上接送）。", "Set seats and tick the legs you can drive, even on days you don’t compete."]],
+              warn: [["已有乘客的路段不能取消，人數也不能少於乘客數；安排完畢後路段不能再改，請聯絡交通負責人。", "Legs with passengers can’t be removed; after arrangement, contact the transport manager."]] },
+            { icon: "💰", name: ["可以收到的車資", "Fares you receive"], where: ["我的開車行程 → 我可以收到的車資", "My driving"], steps: [
+                ["列出每位乘客要付你多少，點「明細」看每一趟。車資（遠程／近程）由交通負責人統一設定，請直接向乘客收取。", "What each passenger owes you; fares are set by the transport manager."]] }
         ]
     },
     helper: {
-        title: ["接送駕駛", "Helper drivers"],
-        intro: ["你是來幫忙接送的駕駛（非社員），只會使用交通與注意事項，住宿請自行處理。", "You help with driving. You only use Transport and Notes; arrange your own lodging."],
+        icon: "🚙", title: ["接送駕駛", "Helper drivers"],
+        intro: ["你是來幫忙接送的駕駛（非社員），只會使用交通、注意事項與通知，住宿請自行處理。開車相關的操作請看「駕駛說明」。",
+            "You only use Transport, Notes and Messages. See the driver guide for driving."],
         modules: [
-            { name: ["登入", "Log in"], steps: [
-                ["用負責人給你的名字與個人碼登入，會直接進入交通頁。", "Log in with your name and code; you will go straight to Transport."]] },
-            { name: ["設定與查看行程", "Your trips"], steps: [
-                ["在「設定我的車」勾選你可以接送的日期與路段（例如 學校 → 住宿處、住宿處 → 學校），並設定可載人數。", "In “Set up my car”, tick the legs you can drive and set seats."],
-                ["「我的開車行程」會列出每一趟要載的人；「我可以收到的車資」列出每位乘客應付的金額。", "See each trip’s passengers and the fares you will receive."],
-                ["車資由交通負責人設定；已有乘客的路段不能自行取消。", "Fares are set by the transport manager; legs with passengers cannot be removed."]] }
+            { icon: "🚗", name: ["開車行程與集合通知", "Trips and meeting notices"], where: ["側邊欄 → 駕駛 → 我的開車行程", "Sidebar → My driving"], steps: [
+                ["在「設定我的車」勾選你可以接送的日期與路段並設定可載人數。", "Tick the legs you can drive and set seats."],
+                ["每天的卡片列出要載的人；出發路段可以設定集合時間地點並一鍵通知乘客。", "Set meeting info and notify passengers."]] }
         ]
     },
     officer: {
-        title: ["社長／副社長", "President / Vice president"],
-        intro: ["擁有住宿與交通的所有管理權限，並負責指派住宿負責人與交通負責人。側邊欄「社長／副社長」區塊是你的專屬功能。",
-            "You have all lodging and transport management powers and assign the managers."],
+        icon: "🎖", title: ["社長／副社長", "President / Vice president"],
+        intro: ["負責指派住宿負責人與交通負責人，並可以查看住宿費與交通費。住宿與交通的管理工作由負責人處理；如果你也要管理，請在「幹部指派」把自己設為負責人。",
+            "You assign managers and can view fees. To manage lodging or transport yourself, assign yourself as a manager."],
         modules: [
-            { name: ["幹部指派", "Assign managers"], steps: [
-                ["在「幹部指派」頁，勾選誰擔任「住宿負責人」或「交通負責人」，勾選後立即生效；同一人可以同時擔任兩種。", "Tick who is the lodging or transport manager; changes apply immediately."],
-                ["取消勾選就會立即收回權限。接送駕駛不是社員，不能擔任負責人。", "Untick to remove. Helper drivers cannot be managers."],
-                ["社長、副社長本身由管理員在管理頁指定。", "Presidents are set by the admin."]] },
-            { name: ["住宿與交通管理", "Lodging and transport"], steps: [
-                ["你可以使用住宿付款管理、交通管理、變更紀錄（全部類別）、球員出席名單、編輯注意事項。操作方式請看「住宿負責人說明」與「交通負責人說明」。",
-                    "You can use every manager tool; see the lodging and transport manager guides."],
-                ["住宿與交通的變動通知你都會收到。", "You receive all lodging and transport alerts."]] },
-            { name: ["發送訊息", "Messages"], steps: [
-                ["在「通知」頁可以發訊息給所有人或某一位成員，署名會顯示你的職位。", "Send messages to everyone or one member; your title is shown."]] }
+            { icon: "🧭", name: ["幹部指派", "Assign managers"], where: ["側邊欄 → 社長 → 幹部指派", "Sidebar → Assign managers"], steps: [
+                ["勾選誰擔任「住宿負責人」或「交通負責人」，立即生效；同一人可以兩種都擔任，也可以指派你自己。", "Tick lodging or transport manager; you can assign yourself."],
+                ["取消勾選就立即收回權限。接送駕駛不是社員，不能擔任負責人。", "Untick to remove. Helper drivers can’t be managers."]] },
+            { icon: "💵", name: ["查看住宿費與交通費（唯讀）", "View fees (read only)"], where: ["側邊欄 → 住宿費／交通費", "Sidebar → Lodging fees / Transport fees"], steps: [
+                ["住宿費列出每個人的應付金額與付款狀態；交通費列出小巴費付款狀態與每位駕駛可收的車資。", "See lodging payments, minibus payments and car fares."],
+                ["可以下載 PDF，但不能標記付款；標記付款由住宿負責人、交通負責人處理。", "You can download PDFs but cannot mark payments."]] },
+            { icon: "🕘", name: ["變更紀錄、名單與通知", "History, roster, messages"], where: ["側邊欄 → 社長", "Sidebar"], steps: [
+                ["可以看所有類別的變更紀錄、球員出席名單，並編輯注意事項與比賽資訊。", "View all history and the roster; edit notes and match info."],
+                ["住宿與交通的重要變動（例如安排完畢後駕駛不開車）你也會收到通知；可以在「通知」頁發訊息，署名會顯示你的職位。", "You get important alerts and can send messages."]] }
         ]
     },
     lodging: {
-        title: ["住宿負責人", "Lodging manager"],
-        intro: ["負責住宿收款與追蹤住宿變動。側邊欄「住宿負責人」區塊是你的專屬功能。", "You handle lodging payments and changes."],
+        icon: "🏨", title: ["住宿負責人", "Lodging manager"],
+        intro: ["負責所有住宿事務：階段、旅館資料、房型、房間、分配與收款。比賽日期與成員名單由管理員設定。", "You run lodging: phase, hotel, room types, rooms, assignments and payments."],
         modules: [
-            { name: ["住宿付款管理", "Lodging payments"], steps: [
-                ["列出每個人的應付金額；按「X 晚」可以展開每晚的房間與金額明細。", "Shows what each person owes; tap “N nights” for details."],
-                ["收到錢後按「標記已付」。標記後若金額變動（例如有人換房），會出現「金額已變動」，確認後按「以新金額標記」。", "Mark paid; re-mark if the amount changes."],
-                ["可勾「只顯示需付款的人」；按「下載 PDF」會開啟列印視窗，目的地選「另存為 PDF」（明細會自動展開）。", "Filter people who owe; Download PDF opens print."]] },
-            { name: ["變更紀錄與通知", "History and alerts"], steps: [
-                ["「變更紀錄」可看到每個人出席與房間的每次修改：時間、改前改後、修改者、當時階段。紅底代表從「和大家一起訂」改成其他選項。", "See every attendance and room change; red rows left team booking."],
-                ["開放選房後，有人的出席在「和大家一起訂」相關選項之間變動時，你會在「通知」收到系統訊息。", "You are alerted when someone joins or leaves team booking after rooms open."],
-                ["建議訂完房後請管理員把住宿階段切到「鎖定名單」，避免再被修改。", "Ask the admin to lock the list after booking."]] },
-            { name: ["其他", "Other tools"], steps: [
-                ["可以查看「球員出席名單」、編輯「注意事項」，並在「通知」頁發訊息（例如提醒繳費）。", "Roster, edit notes, and send messages such as payment reminders."]] }
+            { icon: "⚙️", name: ["階段與旅館", "Phase and hotel"], where: ["側邊欄 → 住宿負責人 → 住宿管理", "Sidebar → Lodging admin"], steps: [
+                ["「規劃中」只統計人數；確定旅館後填旅館名稱、地址、電話，再切到「開放選房」讓大家選房。", "Planning counts people; fill in the hotel, then switch to Open."],
+                ["訂完房、名單確定後切到「鎖定名單」，成員就不能再改出席或自己換房。", "Lock the list when booking is final."]] },
+            { icon: "🛏", name: ["房型、房間與分配", "Rooms and assignments"], where: ["住宿管理 → 房型／每日房間與出席", "Lodging admin"], steps: [
+                ["先新增房型（名稱、可住人數、每晚房價），再到「每日房間與出席」一天一天新增房間。", "Add room types, then add rooms day by day."],
+                ["每間房可以「放入」當晚一起訂的人，可同時放入他其他晚上的同一間；勾「保留」後，其他人不能自己選入或離開。", "Assign people (optionally on all nights) and reserve rooms."]],
+              tips: [["每天的卡片也有出賽球員人數、未填寫名單與尚未選房的人，方便提醒。", "Each day shows players, who hasn’t answered, and who has no room."]] },
+            { icon: "💰", name: ["住宿費收款", "Lodging payments"], where: ["側邊欄 → 住宿費", "Sidebar → Lodging fees"], steps: [
+                ["收到錢後按「標記已付」；標記後若金額變動（例如有人換房）會出現「金額已變動」，確認後按「以新金額標記」。", "Mark paid; re-mark when the amount changes."],
+                ["可勾「只顯示需付款的人」；「下載 PDF」會開啟列印視窗，選「另存為 PDF」。", "Filter people who owe; Download PDF opens print."]] },
+            { icon: "🕘", name: ["變更紀錄與通知", "History and alerts"], where: ["側邊欄 → 變更紀錄／通知", "Sidebar"], steps: [
+                ["可看到每個人出席與房間的每次修改；紅底代表從「和大家一起訂」改成其他選項。", "Red rows left team booking."],
+                ["開放選房後，有人在「一起訂」相關選項之間變動時，你會收到通知。", "You are alerted on team-booking changes after rooms open."]] }
         ]
     },
     transport: {
-        title: ["交通負責人", "Transport manager"],
-        intro: ["負責交通安排、車資與小巴。側邊欄「交通負責人」區塊是你的專屬功能。", "You handle transport, fares and the minibus."],
+        icon: "🚦", title: ["交通負責人", "Transport manager"],
+        intro: ["負責交通安排、車資與小巴。「交通管理」分成三個分頁：車輛安排、交通費、設定與車輛。", "Transport admin has three tabs: arrangement, fees, settings."],
         modules: [
-            { name: ["基本設定與車資", "Settings and fares"], steps: [
-                ["在「交通管理」設定出發地名稱，以及每人每趟的車資：遠程（學校 ↔ 比賽場地、學校 ↔ 住宿處）與近程（住宿處 ↔ 比賽場地）。所有駕駛同一價格。",
-                    "Set the origin name and the per-ride fares: long (origin ↔ venue/lodging) and short (lodging ↔ venue)."],
-                ["可以開關「這次有訂小巴」、選小巴費代墊人（交通負責人或社長、副社長），以及鎖定交通。", "Turn the minibus on/off, choose the payer, lock transport."]] },
-            { name: ["小巴與駕駛", "Minibus and drivers"], steps: [
-                ["小巴：每天填一天的價格、人數上限（0 為不限），並勾選有開的路段。", "Minibus: daily price, capacity, legs."],
-                ["駕駛：選成員（可以是接送駕駛）並填可載人數，再勾選哪天哪段可以搭。駕駛本人也能自己調整。", "Drivers: add a member, set seats and legs; drivers can adjust their own."]] },
-            { name: ["追蹤與代改", "Follow-up"], steps: [
-                ["「尚未選擇交通」列出還沒選的人；「代成員修改交通」可以替任何人選擇（不受鎖定限制）。", "See who hasn’t chosen; change anyone’s transport."],
-                ["小巴費付款管理可標記付款、下載 PDF；汽車費總覽列出每位駕駛可收多少（點開看明細）。", "Mark minibus payments; see what each driver collects."],
-                ["有人加入或退出小巴時，你會在「通知」收到系統訊息；「變更紀錄」可以看到出席與交通的每次修改。", "You are alerted on minibus changes; see the change history."]] }
+            { icon: "⚙️", name: ["設定與車輛", "Settings and cars"], where: ["交通管理 → ⚙️ 設定與車輛", "Transport admin → Settings"], steps: [
+                ["設定出發地名稱與車資：遠程（學校 ↔ 比賽場地、學校 ↔ 住宿處）、近程（住宿處 ↔ 比賽場地），所有駕駛同一價格。", "Set the origin and the long/short fares."],
+                ["小巴：開關「這次有訂小巴」、選代墊人，每天填價格、人數上限（0 為不限）與有開的路段。", "Minibus: on/off, payer, daily price, capacity and legs."],
+                ["駕駛：選成員並填可載人數，點開那台車勾選可搭乘的路段；駕駛本人需要的路段會自動設成「自己開車」。", "Drivers: add a member, set seats and legs; the driver is set to “I'm driving”."]] },
+            { icon: "🚗", name: ["車輛安排", "Arrangement"], where: ["交通管理 → 🚗 車輛安排", "Transport admin → Arrangement"], steps: [
+                ["每天每一段把每台車畫成車子：駕駛、乘客與空位一目了然；右側列出小巴、自行前往、未選擇，以及當天沒去的人。", "Each car shows the driver, passengers and empty seats; others are listed on the right."],
+                ["車子出現「⚠」代表駕駛這段沒有選自己開車，請確認。", "⚠ means the driver isn’t driving this leg."],
+                ["「代成員修改交通」可以替任何人選擇（不受安排完畢限制）。", "Change anyone’s transport below."]] },
+            { icon: "✅", name: ["安排完畢", "Arranged"], where: ["設定與車輛 → 勾「安排完畢」", "Settings → Arranged"], steps: [
+                ["勾選後，成員只看得到自己的交通方式、同車的人與集合資訊，不能再自己修改。", "Members only see their own arrangement and cannot change it."],
+                ["之後如果駕駛改成不開車，或車輛的日期、路段有變動，交通負責人、社長、副社長（與受影響的乘客）都會收到通知。", "Later driver or leg changes notify managers, officers and affected passengers."]] },
+            { icon: "💵", name: ["交通費", "Fees"], where: ["交通管理 → 💵 交通費", "Transport admin → Fees"], steps: [
+                ["小巴費可以標記付款、下載 PDF；汽車費列出每位駕駛可收多少（點開看明細，不追蹤付款）。", "Mark minibus payments; see what each driver collects."]] }
         ]
     }
 };
 
 /* 這個人擁有的說明（依身分與職位） */
 function myGuideKeys(session) {
-    const m = session.member;
-    if (!m) return ["officer", "lodging", "transport", "member", "coach", "driver", "helper"];  // 管理員：全部供參考
+    const m = session.is_admin ? null : session.member;
+    if (!m) return ["lodging", "transport", "officer", "member", "coach", "driver", "helper"];  // 管理員：全部供參考
     const keys = [m.role === "helper" ? "helper" : "member"];
     if (m.role === "coach" || m.role === "leader") keys.push("coach");
-    if (m.is_driver && m.role !== "helper") keys.push("driver");
+    if (m.is_driver || m.role === "helper") keys.push("driver");
     if (m.officer) keys.push("officer");
     if (m.lodging_manager) keys.push("lodging");
     if (m.transport_manager) keys.push("transport");
@@ -148,15 +149,33 @@ function myGuideKeys(session) {
 
 function renderGuide(key) {
     const g = GUIDES[key];
-    const box = el("section", { className: "card guide" });
-    box.append(el("h2", { className: "guide-title" }, [g.title[0], el("span", { className: "en-inline", text: g.title[1] })]));
-    box.append(el("p", null, [g.intro[0], el("span", { className: "en", text: g.intro[1] })]));
-    for (const mod of g.modules) {
+    const box = el("div", { className: "guide guide-" + key });
+    // 標題區：身分圖示、標題、簡介，以及本頁功能的目錄
+    box.append(el("header", { className: "guide-hero" }, [
+        el("span", { className: "guide-icon", "aria-hidden": "true", text: g.icon }),
+        el("div", null, [
+            el("h2", { className: "guide-title" }, [g.title[0], el("span", { className: "en-inline", text: g.title[1] })]),
+            el("p", { className: "guide-intro" }, [g.intro[0], el("span", { className: "en", text: g.intro[1] })])
+        ])
+    ]));
+    box.append(el("nav", { className: "guide-toc", "aria-label": "本頁功能 On this page" }, g.modules.map((mod, i) =>
+        el("a", { href: "#m" + i, className: "toc-chip" }, [el("span", { "aria-hidden": "true", text: mod.icon + " " }), mod.name[0]]))));
+    g.modules.forEach((mod, i) => {
         const ol = el("ol", { className: "guide-steps" });
         for (const [zh, en] of mod.steps) ol.append(el("li", null, [zh, el("span", { className: "en", text: en })]));
-        box.append(el("section", { className: "guide-module" }, [
-            el("h3", null, [mod.name[0], el("span", { className: "en-inline", text: mod.name[1] })]), ol]));
-    }
+        const notes = [];
+        for (const [zh, en] of mod.tips || []) notes.push(el("p", { className: "guide-note is-tip" }, [el("strong", { text: "💡 小提醒 " }), zh, el("span", { className: "en", text: en })]));
+        for (const [zh, en] of mod.warn || []) notes.push(el("p", { className: "guide-note is-warn" }, [el("strong", { text: "⚠️ 注意 " }), zh, el("span", { className: "en", text: en })]));
+        box.append(el("section", { className: "card guide-module", id: "m" + i }, [
+            el("div", { className: "module-head" }, [
+                el("span", { className: "module-icon", "aria-hidden": "true", text: mod.icon }),
+                el("h3", null, [mod.name[0], el("span", { className: "en-inline", text: mod.name[1] })])
+            ]),
+            mod.where ? el("p", { className: "module-where" }, [el("span", { className: "where-k", text: "在哪裡" }), mod.where[0],
+                el("span", { className: "en-inline", text: mod.where[1] })]) : null,
+            ol, ...notes
+        ]));
+    });
     return box;
 }
 

@@ -21,6 +21,17 @@
     </div>
   </header>
 
+  <section class="container" id="adminModeCard" hidden>
+    <div class="card mode-card">
+      <h2>目前是管理員模式</h2>
+      <p class="muted">管理員模式不會使用成員的頁面。要以成員身分（名字＋個人碼）登記住宿或交通，請按下方按鈕切換。</p>
+      <div class="modal-actions">
+        <a class="btn btn-ghost" href="admin.html">前往管理頁</a>
+        <button type="button" class="btn btn-primary" id="toMemberBtn">切換到成員模式</button>
+      </div>
+    </div>
+  </section>
+
   <main class="container" id="main" hidden>
     <section class="hotel card" id="hotel" aria-labelledby="hotelTitle">
       <h2 class="section-label" id="hotelTitle">住宿旅館 Hotel</h2>

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from . import notify as nt
 from . import services as sv
-from .db import (LEGS, SHORT_LEGS, Attendance, Car, CarLeg, Member, MinibusDay, MinibusLeg,
+from .db import (LEGS, SHORT_LEGS, CarMeet, Attendance, Car, CarLeg, Member, MinibusDay, MinibusLeg,
                  TransportChoice)
 
 STAY_MODES = ("group", "self")
@@ -189,3 +189,46 @@ def car_debts(db: Session, choices: list[TransportChoice]) -> list[dict]:
     for e in agg.values():
         e["rides"].sort(key=lambda r: (r["day"], LEGS.index(r["leg"])))
     return list(agg.values())
+
+
+# ---- 駕駛：預設自己開車、集合資訊 ----
+MEET_LEGS = ("origin_to_lodging", "to_venue", "lodging_to_venue")  # 可以設定集合時間地點的出發路段
+
+
+def set_drive(db: Session, member_id: int, date_id: int, leg: str, car_id: int) -> str | None:
+    """把駕駛這一段設成「自己開車」，回傳原本的選擇種類（沒有則 None）。"""
+    current = db.scalar(select(TransportChoice).where(
+        TransportChoice.member_id == member_id, TransportChoice.date_id == date_id, TransportChoice.leg == leg))
+    before = current.kind if current else None
+    if current:
+        current.kind, current.car_id = "drive", car_id
+    else:
+        db.add(TransportChoice(member_id=member_id, date_id=date_id, leg=leg, kind="drive", car_id=car_id))
+    return before
+
+
+def ensure_driver_defaults(db: Session, member_id: int, force_legs: set | None = None):
+    """駕駛需要的路段，只要自己的車有開放，就預設「自己開車」。
+    force_legs：剛新增的路段，即使原本選了別的也改成自己開車；其他路段只補沒選的。"""
+    car = db.scalar(select(Car).where(Car.driver_id == member_id))
+    if car is None:
+        return
+    need = required_legs(db).get(member_id, {})
+    open_legs = {(d, l) for (c, d, l) in availability(db)[1] if c == car.id}
+    for did, legs in need.items():
+        for leg in legs:
+            if (did, leg) not in open_legs:
+                continue
+            current = db.scalar(select(TransportChoice).where(
+                TransportChoice.member_id == member_id, TransportChoice.date_id == did, TransportChoice.leg == leg))
+            if current is None or (force_legs and (did, leg) in force_legs and current.kind != "drive"):
+                set_drive(db, member_id, did, leg, car.id)
+    db.flush()
+
+
+def meets_of(db: Session, car_id: int | None = None) -> dict[tuple, dict]:
+    """{(car_id, date_id, leg): {"time", "place"}}"""
+    q = select(CarMeet)
+    if car_id is not None:
+        q = q.where(CarMeet.car_id == car_id)
+    return {(m.car_id, m.date_id, m.leg): {"time": m.time, "place": m.place} for m in db.scalars(q)}

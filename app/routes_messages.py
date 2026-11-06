@@ -15,17 +15,18 @@ from . import notify as nt
 from .config import ADMIN_EMAILS
 from .db import Member, Message, MessageRead, get_db
 from .schemas import MessageIn
-from .security import check_csrf, perms_of, position_label
+from .security import admin_active, check_csrf, perms_of, position_label
 
 router = APIRouter(prefix="/api/messages")
 
 
 def _who(request: Request, db: Session) -> tuple[bool, Member | None]:
     """回傳（是否為管理員, 成員）；兩者都不是就拒絕。"""
-    is_admin = request.session.get("admin_email") in ADMIN_EMAILS
+    # 管理員模式只用管理員身分、成員模式只用成員身分，兩者不混用
+    is_admin = admin_active(request)
     member = None
     mid = request.session.get("member_id")
-    if mid is not None:
+    if not is_admin and mid is not None:
         m = db.get(Member, mid)
         if m and m.token_version == request.session.get("member_ver"):
             member = m
@@ -98,6 +99,26 @@ def mark_read(request: Request, db: Session = Depends(get_db)):
         db.commit()
     except IntegrityError:
         db.rollback()  # 同時從兩個分頁標記已讀時可能重複，忽略即可
+    return {"ok": True}
+
+
+@router.post("/{message_id}/read")
+def mark_one_read(message_id: int, request: Request, db: Session = Depends(get_db)):
+    """手動把單一則訊息設成已讀。"""
+    check_csrf(request)
+    is_admin, member = _who(request, db)
+    if member is None:
+        return {"ok": True}
+    visible = db.scalar(_visible(member, False).where(Message.id == message_id))
+    if visible is None:
+        raise HTTPException(status_code=404, detail="找不到訊息 / Message not found")
+    if db.scalar(select(MessageRead).where(MessageRead.message_id == message_id,
+                                           MessageRead.member_id == member.id)) is None:
+        db.add(MessageRead(message_id=message_id, member_id=member.id))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
     return {"ok": True}
 
 

@@ -162,6 +162,30 @@ class CarLeg(Base):
     leg: Mapped[str] = mapped_column(String(20))
 
 
+class CarMeet(Base):
+    """駕駛設定的集合時間與地點（某天某一段）。"""
+    __tablename__ = "car_meets"
+    __table_args__ = (UniqueConstraint("car_id", "date_id", "leg"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    car_id: Mapped[int] = mapped_column(Integer)
+    date_id: Mapped[int] = mapped_column(Integer)
+    leg: Mapped[str] = mapped_column(String(20))
+    time: Mapped[str] = mapped_column(String(5), default="")     # HH:MM
+    place: Mapped[str] = mapped_column(String(80), default="")
+
+
+class MatchInfo(Base):
+    """注意事項的比賽資訊：某天的對手、球衣顏色、比賽時間、球員到場集合時間。一天可以有多場。"""
+    __tablename__ = "match_infos"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    date_id: Mapped[int] = mapped_column(Integer)
+    opponent: Mapped[str] = mapped_column(String(60), default="")
+    jersey: Mapped[str] = mapped_column(String(40), default="")
+    kickoff: Mapped[str] = mapped_column(String(5), default="")   # HH:MM
+    assemble: Mapped[str] = mapped_column(String(5), default="")  # HH:MM
+    note: Mapped[str] = mapped_column(String(120), default="")
+
+
 class TransportChoice(Base):
     """某人某天某一段的交通方式：minibus 小巴、car 搭車、self 自行前往、drive 自己開車。"""
     __tablename__ = "transport_choices"
@@ -305,6 +329,11 @@ def init_db():
                 m.is_viewer = False
             s.viewers_migrated = True
             db.commit()
+        # 版本 14：駕駛需要、而自己的車有開放的路段，沒選過的預設「自己開車」（只補空白，不覆蓋別的選擇）
+        from . import transport as tp
+        for driver_id in list(db.scalars(select(Car.driver_id))):
+            tp.ensure_driver_defaults(db, driver_id)
+        db.commit()
 
 
 def get_db():

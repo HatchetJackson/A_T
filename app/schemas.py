@@ -234,3 +234,64 @@ class MessageIn(BaseModel):
         if not v:
             raise ValueError("訊息不可空白")
         return v
+
+
+class ModeSwitch(BaseModel):
+    mode: Literal["admin", "member"]
+
+
+HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
+
+
+class MeetIn(BaseModel):
+    """駕駛設定的集合時間（HH:MM，可留空）與地點。"""
+    date_id: int
+    leg: Leg
+    time: str = Field(default="", max_length=5)
+    place: str = Field(default="", max_length=80)
+
+    @field_validator("time")
+    @classmethod
+    def valid_time(cls, v: str) -> str:
+        import re
+        v = v.strip()
+        if v and not re.match(HHMM, v):
+            raise ValueError("時間格式為 HH:MM")
+        return v
+
+    @field_validator("place")
+    @classmethod
+    def clean_place(cls, v: str) -> str:
+        return _clean(v)
+
+
+class MeetNotifyIn(BaseModel):
+    date_id: int
+    leg: Leg
+
+
+class MatchIn(BaseModel):
+    """某天一場比賽的資訊。"""
+    opponent: str = Field(default="", max_length=60)
+    jersey: str = Field(default="", max_length=40)
+    kickoff: str = Field(default="", max_length=5)
+    assemble: str = Field(default="", max_length=5)
+    note: str = Field(default="", max_length=120)
+
+    @field_validator("opponent", "jersey", "note")
+    @classmethod
+    def clean_text(cls, v: str) -> str:
+        return _clean(v)
+
+    @field_validator("kickoff", "assemble")
+    @classmethod
+    def valid_hhmm(cls, v: str) -> str:
+        import re
+        v = v.strip()
+        if v and not re.match(HHMM, v):
+            raise ValueError("時間格式為 HH:MM")
+        return v
+
+
+class MatchesUpdate(BaseModel):
+    matches: list[MatchIn] = Field(default_factory=list, max_length=6)

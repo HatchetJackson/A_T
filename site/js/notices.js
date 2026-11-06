@@ -35,6 +35,7 @@ async function load() {
         return;
     }
     document.getElementById("editTools").hidden = !notices.can_edit;
+    renderMatches();
     renderView();
     // 從側邊欄「編輯注意事項」進來時直接打開編輯
     if (location.hash === "#edit" && notices.can_edit && document.getElementById("noticeEditor").hidden) openEditor();
@@ -65,6 +66,86 @@ function renderView() {
         ]));
     }
     view.append(el("p", { className: "muted small" }, [bi("勾選框只是幫你自己確認有沒有帶齊，不會儲存。", "Checkboxes are just for you and are not saved.")]));
+}
+
+/* ---------- 比賽資訊：每天一張卡片，可切換日期 ---------- */
+let matchDate = null;
+
+function renderMatches() {
+    const body = document.getElementById("matchBody");
+    body.replaceChildren();
+    if (!notices.days.length) {
+        body.append(el("p", { className: "muted small" }, [bi("還沒有設定比賽日期。", "No dates yet.")]));
+        return;
+    }
+    body.append(dayPager(notices.days, renderMatchDay, {
+        key: null, current: matchDate, onChange: (d) => { matchDate = d.id; },
+        label: (d) => d.matches.length ? d.matches.map((m) => m.opponent || "?").join("、") : ""
+    }));
+}
+
+function renderMatchDay(d) {
+    const wrap = el("div", { className: "match-day" });
+    if (!d.matches.length) {
+        wrap.append(el("p", { className: "muted" }, [bi("這天的比賽資訊還沒公布。", "Not announced yet.")]));
+    }
+    for (const m of d.matches) {
+        const row = (zh, en, value, strong) => el("div", { className: "match-row" + (strong ? " is-key" : "") }, [
+            el("dt", null, [zh, el("span", { className: "en", text: en })]), el("dd", { text: value || "未定 TBD" })]);
+        wrap.append(el("article", { className: "match" }, [
+            el("p", { className: "match-vs" }, [el("span", { className: "vs-k", text: "對手 vs" }), el("strong", { text: m.opponent || "未定 TBD" })]),
+            el("dl", { className: "match-grid" }, [
+                row("球員到場集合", "Players assemble", m.assemble, true),
+                row("比賽時間", "Kick-off", m.kickoff),
+                row("球衣顏色", "Jersey", m.jersey)
+            ]),
+            m.note ? el("p", { className: "small match-note", text: m.note }) : null
+        ]));
+    }
+    if (notices.can_edit) wrap.append(matchEditor(d));
+    return wrap;
+}
+
+/* 編輯某天的比賽（一天可以有多場） */
+function matchEditor(d) {
+    const rows = el("div", { className: "stack" });
+    const addRow = (m) => {
+        const f = (cls, label, value, props) => el("label", { className: "field " + cls }, [el("span", { text: label }),
+            el("input", { value: value || "", ...props })]);
+        const box = el("div", { className: "match-edit-row" }, [
+            f("me-opp", "對手", m.opponent, { maxLength: 60 }),
+            f("me-jersey", "球衣顏色", m.jersey, { maxLength: 40 }),
+            f("me-kick", "比賽時間", m.kickoff, { type: "time" }),
+            f("me-ass", "球員到場集合", m.assemble, { type: "time" }),
+            f("me-note", "備註", m.note, { maxLength: 120 }),
+            el("button", { type: "button", className: "btn btn-danger btn-sm", text: "刪除這場", onclick: () => box.remove() })
+        ]);
+        rows.append(box);
+    };
+    for (const m of d.matches) addRow(m);
+    if (!d.matches.length) addRow({});
+    const save = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "儲存這天" });
+    save.addEventListener("click", async () => {
+        const matches = [...rows.querySelectorAll(".match-edit-row")].map((r) => ({
+            opponent: r.querySelector(".me-opp input").value.trim(),
+            jersey: r.querySelector(".me-jersey input").value.trim(),
+            kickoff: r.querySelector(".me-kick input").value,
+            assemble: r.querySelector(".me-ass input").value,
+            note: r.querySelector(".me-note input").value.trim()
+        }));
+        if (matches.length > 6) { showToast("一天最多 6 場"); return; }
+        try {
+            await Api.put("api/notices/matches/" + d.id, { matches });
+            showToast("已儲存 Saved");
+            matchDate = d.id;
+            await load();
+        } catch (error) {
+            showToast(error.message);
+        }
+    });
+    return collapsible("編輯這天的比賽資訊", "Edit", el("div", { className: "match-editor" }, [rows,
+        el("div", { className: "modal-actions" }, [
+            el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "＋ 再加一場", onclick: () => addRow({}) }), save])]));
 }
 
 /* ---------- 編輯 ---------- */

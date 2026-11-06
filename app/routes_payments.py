@@ -1,23 +1,23 @@
-"""付款管理 API：管理員與檢視者可看所有人應付金額，並標記已付款。"""
+"""住宿付款 API：住宿負責人與管理員可標記付款；社長、副社長可以查看（唯讀）。"""
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from . import services as sv
 from .db import Member, get_db
 from .schemas import PaidUpdate
-from .security import current_lodging_manager
+from .security import current_lodging_fee_viewer, current_lodging_manager
 
-router = APIRouter(prefix="/api/payments", dependencies=[Depends(current_lodging_manager)])
+router = APIRouter(prefix="/api/payments")
 
 
 @router.get("")
-def list_payments(db: Session = Depends(get_db)):
+def list_payments(who: dict = Depends(current_lodging_fee_viewer), db: Session = Depends(get_db)):
     rows = sv.payment_rows(db)
-    return {"rows": rows, "grand_total": sum(r["total"] for r in rows),
+    return {"can_edit": "lodging" in who["perms"], "rows": rows, "grand_total": sum(r["total"] for r in rows),
             "paid_total": sum(r["paid_amount"] for r in rows if r["paid"])}
 
 
-@router.post("/{member_id}")
+@router.post("/{member_id}", dependencies=[Depends(current_lodging_manager)])
 def mark_paid(member_id: int, body: PaidUpdate, db: Session = Depends(get_db)):
     m = db.get(Member, member_id)
     if m is None:

@@ -10,13 +10,15 @@ const NAV_ITEMS = {
     transport: { href: "transport.html", zh: "交通", en: "Transport", icon: "🚐" },
     notices: { href: "notices.html", zh: "注意事項", en: "Notes", icon: "📋" },
     messages: { href: "messages.html", zh: "通知", en: "Messages", icon: "🔔" },
-    payments: { href: "payments.html", zh: "住宿付款管理", en: "Lodging payments", icon: "💰" },
+    payments: { href: "payments.html", zh: "住宿費", en: "Lodging fees", icon: "💰" },
+    lodgingManage: { href: "admin.html", zh: "住宿管理", en: "Lodging admin", icon: "🏨" },
+    transportFees: { href: "transport-fees.html", zh: "交通費", en: "Transport fees", icon: "💵" },
     transportManage: { href: "transport-manage.html", zh: "交通管理", en: "Transport admin", icon: "🛠" },
     history: { href: "history.html", zh: "變更紀錄", en: "Change history", icon: "🕘" },
     roster: { href: "roster.html", zh: "球員出席名單", en: "Player roster", icon: "👥" },
     editNotices: { href: "notices.html#edit", zh: "編輯注意事項", en: "Edit notes", icon: "✏️" },
     assign: { href: "assign.html", zh: "幹部指派", en: "Assign managers", icon: "🧭" },
-    driving: { href: "transport.html#myDrives", zh: "我的開車行程", en: "My driving", icon: "🚗" },
+    driving: { href: "driving.html", zh: "我的開車行程", en: "My driving", icon: "🚗" },
     admin: { href: "admin.html", zh: "管理頁", en: "Admin", icon: "⚙️" },
     // 每個區塊各自的使用說明
     guideMember: { href: "manual.html?guide=member", zh: "使用說明", en: "Guide", icon: "❓" },
@@ -32,9 +34,10 @@ const ROLE_NAMES = { player: "球員 Player", coach: "教練 Coach", leader: "�
     companion: "隨行人員 Companion" };
 const OFFICER_NAMES = { president: "社長 President", vice_president: "副社長 Vice president" };
 
-/* 依身分與職位決定要顯示哪些區塊（後端仍會再檢查權限） */
+/* 依身分與職位決定要顯示哪些區塊（後端仍會再檢查權限）。
+ * 管理員模式只顯示管理員區塊；成員模式只顯示成員的區塊，兩者不混在一起。 */
 function navSections(session) {
-    const m = session.member;
+    const m = session.is_admin ? null : session.member;
     const sections = [];
     if (m) {
         const helper = m.role === "helper";
@@ -42,16 +45,16 @@ function navSections(session) {
             ? ["messages", "transport", "notices", "guideHelper"]
             : ["messages", "lodging", "transport", "notices", "guideMember"] });
         if (m.is_driver && !helper) sections.push({ zh: "駕駛", en: "Driver", items: ["driving", "guideDriver"] });
-        if (helper) sections.push({ zh: "駕駛", en: "Driver", items: ["driving"] });
+        if (helper) sections.push({ zh: "駕駛", en: "Driver", items: ["driving", "guideDriver"] });
         if (m.role === "coach" || m.role === "leader") {
             sections.push({ zh: m.role === "coach" ? "教練" : "領隊", en: m.role === "coach" ? "Coach" : "Leader", items: ["roster", "guideCoach"] });
         }
         if (m.officer) {
             sections.push({ zh: m.officer === "president" ? "社長" : "副社長", en: m.officer === "president" ? "President" : "Vice president",
-                items: ["assign", "payments", "transportManage", "history", "roster", "editNotices", "guideOfficer"] });
+                items: ["assign", "payments", "transportFees", "history", "roster", "editNotices", "guideOfficer"] });
         }
         if (m.lodging_manager) {
-            sections.push({ zh: "住宿負責人", en: "Lodging manager", items: ["payments", "history", "roster", "editNotices", "guideLodging"] });
+            sections.push({ zh: "住宿負責人", en: "Lodging manager", items: ["lodgingManage", "payments", "history", "roster", "editNotices", "guideLodging"] });
         }
         if (m.transport_manager) {
             sections.push({ zh: "交通負責人", en: "Transport manager", items: ["transportManage", "history", "editNotices", "guideTransport"] });
@@ -75,7 +78,7 @@ function mountNav(session, current) {
     if (!sections.length) return;
 
     const aside = el("aside", { className: "sidebar", id: "sidebar", "aria-label": "主選單 Main menu" });
-    const m = session.member;
+    const m = session.is_admin ? null : session.member;
     if (m) {
         const tags = [ROLE_NAMES[m.role] || ""];
         if (m.officer) tags.push(OFFICER_NAMES[m.officer]);
@@ -106,6 +109,18 @@ function mountNav(session, current) {
         ]));
     });
 
+    // 同時有管理員登入的人：自己按按鈕切換模式，頁面不會自動切換
+    if (session.can_admin) {
+        const toMember = session.is_admin;
+        const btn = el("button", { type: "button", className: "mode-switch" + (toMember ? "" : " to-admin") }, [
+            el("span", { className: "side-icon", "aria-hidden": "true", text: "⇄" }),
+            el("span", null, [toMember ? "切換到成員模式" : "切換到管理員模式",
+                el("span", { className: "en", text: toMember ? "Switch to member mode" : "Switch to admin mode" })])]);
+        btn.addEventListener("click", () => switchMode(toMember ? "member" : "admin"));
+        aside.append(el("div", { className: "side-mode" }, [
+            el("p", { className: "side-mode-now", text: "目前：" + (toMember ? "管理員模式" : "成員模式") }), btn]));
+    }
+
     const backdrop = el("div", { className: "sidebar-backdrop", id: "sidebarBackdrop" });
     backdrop.addEventListener("click", closeSidebar);
     document.body.append(aside, backdrop);
@@ -120,6 +135,16 @@ function mountNav(session, current) {
         btn.addEventListener("click", () => (document.body.classList.contains("sidebar-open") ? closeSidebar() : openSidebar()));
         inner.prepend(btn);
     }
+}
+
+async function switchMode(mode) {
+    try {
+        await Api.post("api/mode", { mode });
+    } catch (error) {
+        showToast(error.message);
+        return;
+    }
+    location.href = mode === "admin" ? "admin.html" : "./";
 }
 
 /* 未讀通知數量（顯示在側邊欄「通知」旁，手機也顯示在選單按鈕上） */

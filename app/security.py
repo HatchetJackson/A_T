@@ -94,7 +94,29 @@ def check_csrf(request: Request):
         raise HTTPException(status_code=403, detail="CSRF 驗證失敗，請重新整理頁面 / Security check failed, please refresh")
 
 
+# ---- 管理員模式／成員模式 ----
+# 同一個瀏覽器可以同時有管理員登入與成員登入，但同一時間只會在一種模式：
+# 管理員模式只套用管理員權限；成員模式只套用該成員自己的權限。切換必須由使用者自己按。
+def admin_logged_in(request: Request) -> bool:
+    from .config import ADMIN_EMAILS
+    email = request.session.get("admin_email")
+    return bool(email and email in ADMIN_EMAILS)
+
+
+def current_mode(request: Request) -> str:
+    mode = request.session.get("mode")
+    if mode in ("admin", "member"):
+        return mode
+    return "member" if request.session.get("member_id") is not None or not admin_logged_in(request) else "admin"
+
+
+def admin_active(request: Request) -> bool:
+    return admin_logged_in(request) and current_mode(request) == "admin"
+
+
 def current_member(request: Request, db: Session = Depends(get_db)) -> Member:
+    if current_mode(request) == "admin":
+        raise HTTPException(status_code=403, detail="目前是管理員模式，請切換成成員模式 / Switch to member mode")
     mid = request.session.get("member_id")
     ver = request.session.get("member_ver")
     if mid is None:
@@ -116,13 +138,11 @@ def current_lodging_member(member: Member = Depends(current_member)) -> Member:
 
 
 def current_admin(request: Request) -> str:
-    from .config import ADMIN_EMAILS
-
-    email = request.session.get("admin_email")
-    if not email or email not in ADMIN_EMAILS:
-        raise HTTPException(status_code=403, detail="需要管理員權限")
+    if not admin_active(request):
+        detail = "目前是成員模式，請切換到管理員模式" if admin_logged_in(request) else "需要管理員權限"
+        raise HTTPException(status_code=403, detail=detail)
     check_csrf(request)
-    return email
+    return request.session["admin_email"]
 
 
 ALL_PERMS = frozenset({"officer", "lodging", "transport"})
@@ -130,13 +150,13 @@ PERM_ZH = {"officer": "社長或副社長", "lodging": "住宿負責人", "trans
 
 
 def perms_of(member: Member | None) -> set[str]:
-    """成員的管理權限：officer（社長、副社長）、lodging（住宿負責人）、transport（交通負責人）。
-    社長、副社長同時擁有住宿與交通權限。"""
+    """成員的管理權限：officer（社長、副社長）、lodging（住宿負責人）、transport（交通負責人）。"""
     if member is None:
         return set()
     p = set()
     if member.officer in ("president", "vice_president"):
-        p |= ALL_PERMS
+        # 社長、副社長：幹部指派＋查看住宿費、交通費（唯讀）；要管理住宿或交通需另外擔任負責人
+        p.add("officer")
     if member.lodging_manager:
         p.add("lodging")
     if member.transport_manager:
@@ -159,6 +179,8 @@ def position_label(member: Member) -> str:
 
 
 def _session_member(request: Request, db: Session) -> Member | None:
+    if current_mode(request) == "admin":
+        return None  # 管理員模式下不套用成員權限
     mid = request.session.get("member_id")
     member = db.get(Member, mid) if mid is not None else None
     if member is None or member.token_version != request.session.get("member_ver"):
@@ -168,10 +190,7 @@ def _session_member(request: Request, db: Session) -> Member | None:
 
 def current_member_or_admin(request: Request, db: Session = Depends(get_db)) -> dict:
     """唯讀頁面（例如注意事項）：成員或管理員都可以看。"""
-    from .config import ADMIN_EMAILS
-
-    email = request.session.get("admin_email")
-    if email and email in ADMIN_EMAILS:
+    if admin_active(request):
         return {"admin": True, "perms": set(ALL_PERMS), "member": None}
     member = _session_member(request, db)
     if member is None:
@@ -179,20 +198,19 @@ def current_member_or_admin(request: Request, db: Session = Depends(get_db)) -> 
     return {"admin": False, "perms": perms_of(member), "member": member}
 
 
-def manager_dependency(required: str | None):
-    """建立權限檢查：required 為 lodging／transport／officer，None 代表任何一種負責人或社長、副社長。
-    每次請求都重新查資料庫，取消職位後立即失效。"""
-    def dep(request: Request, db: Session = Depends(get_db)) -> dict:
-        from .config import ADMIN_EMAILS
+def manager_dependency(required: str | tuple | None):
+    """建立權限檢查：required 為 lodging／transport／officer（或其中幾種擇一的 tuple），
+    None 代表任何一種負責人或社長、副社長。每次請求都重新查資料庫，取消職位後立即失效。"""
+    options = (required,) if isinstance(required, str) else required
 
-        email = request.session.get("admin_email")
-        if email and email in ADMIN_EMAILS:
+    def dep(request: Request, db: Session = Depends(get_db)) -> dict:
+        if admin_active(request):
             check_csrf(request)
             return {"admin": True, "perms": set(ALL_PERMS), "member": None}
         member = _session_member(request, db)
         perms = perms_of(member)
-        if (required and required not in perms) or (not required and not perms):
-            need = PERM_ZH.get(required, "負責人或社長、副社長")
+        if (options and not perms.intersection(options)) or (not options and not perms):
+            need = "或".join(PERM_ZH[o] for o in options) if options else "負責人或社長、副社長"
             raise HTTPException(status_code=403, detail=f"需要{need}權限 / Permission required")
         check_csrf(request)
         return {"admin": False, "perms": perms, "member": member}
@@ -203,3 +221,6 @@ current_lodging_manager = manager_dependency("lodging")
 current_transport_manager = manager_dependency("transport")
 current_officer = manager_dependency("officer")
 current_any_manager = manager_dependency(None)
+# 查看住宿費／交通費（唯讀）：負責人本人或社長、副社長
+current_lodging_fee_viewer = manager_dependency(("lodging", "officer"))
+current_transport_fee_viewer = manager_dependency(("transport", "officer"))

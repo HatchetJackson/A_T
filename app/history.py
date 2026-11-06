@@ -23,7 +23,8 @@ def attendance_text(mode: str | None, plays: bool, lodging: bool) -> str:
 
 def actor_of(request: Request, db: Session) -> str:
     """用目前的登入身分描述「誰改的」。"""
-    if request.session.get("admin_email"):
+    from .security import admin_active
+    if admin_active(request):
         return "管理員"
     mid = request.session.get("member_id")
     m = db.get(Member, mid) if mid is not None else None
