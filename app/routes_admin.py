@@ -10,10 +10,10 @@ from . import services as sv
 from . import history as hs
 from . import transport as tp
 from .db import (Assignment, Attendance, Car, CarLeg, CarMeet, CompetitionDate, MatchInfo, Member,
-                 MinibusDay, MinibusLeg, Room, RoomType, TransportChoice, get_db)
+                 MinibusDay, MinibusLeg, Room, RoomPlaceholder, RoomType, TransportChoice, DriverApplication, get_db)
 from .schemas import (DateRangeCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
                       RoomTypeCreate, RoomTypePrice, SettingsUpdate, PositionsUpdate,
-                      AssignMember, ReserveRoom, RoleUpdate)
+                      AssignMember, PlaceholderIn, ReserveRoom, RoleUpdate)
 from .security import current_admin, current_lodging_manager, generate_code, hash_code
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(current_admin)])
@@ -35,7 +35,8 @@ def overview(db: Session = Depends(get_db)):
     type_ids = sorted(db.scalars(select(RoomType.id)))
     return {
         "settings": {"phase": s.phase, "hotel_name": s.hotel_name,
-                     "hotel_address": s.hotel_address, "hotel_phone": s.hotel_phone},
+                     "hotel_address": s.hotel_address, "hotel_phone": s.hotel_phone,
+                     "hotel_map_url": s.hotel_map_url, "lodging_payer_id": s.lodging_payer_id},
         "dates": [{"id": d.id, "day": d.day.isoformat(), "lodging": d.id in lodging,
                    "counts": sv.date_counts(db, d.id, sum(1 for m in members if m.role != "helper")),
                    "rooms": sv.rooms_with_occupants(db, d.id)} for d in ds],
@@ -52,8 +53,12 @@ def overview(db: Session = Depends(get_db)):
 @lodging.put("/settings")
 def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)):
     s = sv.settings(db)
-    s.phase, s.hotel_name, s.hotel_address, s.hotel_phone = (
-        body.phase, body.hotel_name, body.hotel_address, body.hotel_phone)
+    payer = db.get(Member, body.lodging_payer_id) if body.lodging_payer_id is not None else None
+    if body.lodging_payer_id is not None and (payer is None or payer.role == "helper"):
+        raise HTTPException(status_code=422, detail="代墊人必須是社團成員")
+    s.phase, s.hotel_name, s.hotel_address, s.hotel_phone, s.hotel_map_url = (
+        body.phase, body.hotel_name, body.hotel_address, body.hotel_phone, body.hotel_map_url)
+    s.lodging_payer_id = body.lodging_payer_id
     db.commit()
     return {"ok": True}
 
@@ -85,6 +90,7 @@ def delete_date(date_id: int, db: Session = Depends(get_db)):
     if db.get(CompetitionDate, date_id) is None:
         raise HTTPException(status_code=404, detail="找不到日期")
     db.execute(delete(Assignment).where(Assignment.date_id == date_id))
+    db.execute(delete(RoomPlaceholder).where(RoomPlaceholder.date_id == date_id))
     db.execute(delete(Room).where(Room.date_id == date_id))
     db.execute(delete(TransportChoice).where(TransportChoice.date_id == date_id))
     db.execute(delete(CarLeg).where(CarLeg.date_id == date_id))
@@ -159,9 +165,13 @@ def delete_member(member_id: int, db: Session = Depends(get_db)):
         db.execute(delete(CarLeg).where(CarLeg.car_id.in_(car_ids)))
         db.execute(delete(CarMeet).where(CarMeet.car_id.in_(car_ids)))
         db.execute(delete(Car).where(Car.id.in_(car_ids)))
+    db.execute(delete(DriverApplication).where(DriverApplication.member_id == member_id))
+    db.execute(update(RoomPlaceholder).where(RoomPlaceholder.payer_id == member_id).values(payer_id=None))
     settings_row = sv.settings(db)
     if settings_row.bus_payer_id == member_id:
         settings_row.bus_payer_id = None
+    if settings_row.lodging_payer_id == member_id:
+        settings_row.lodging_payer_id = None
     db.execute(delete(Member).where(Member.id == member_id))
     db.commit()
     return {"ok": True}
@@ -243,6 +253,7 @@ def delete_room(room_id: int, request: Request, db: Session = Depends(get_db)):
         for a in db.scalars(select(Assignment).where(Assignment.room_id == room_id)):
             hs.log(db, db.get(Member, a.member_id), "room", a.date_id, room.label, "未選房", hs.actor_of(request, db) + "（刪除房間）")
     db.execute(delete(Assignment).where(Assignment.room_id == room_id))
+    db.execute(delete(RoomPlaceholder).where(RoomPlaceholder.room_id == room_id))
     db.execute(delete(Room).where(Room.id == room_id))
     db.commit()
     return {"ok": True}
@@ -275,8 +286,7 @@ def assign_member(room_id: int, body: AssignMember, request: Request, db: Sessio
             done.append(day)
             continue
         capacity = db.get(RoomType, r.room_type_id).capacity
-        used = db.scalar(select(func.count()).select_from(Assignment).where(Assignment.room_id == r.id))
-        if used >= capacity:
+        if sv.room_used(db, r.id) >= capacity:
             if r.id == room.id:
                 raise HTTPException(status_code=409, detail="這間房已滿，請先移出其他人")
             skipped.append(day)
@@ -311,5 +321,39 @@ def remove_assignment(assignment_id: int, request: Request, db: Session = Depend
     if a:
         hs.log(db, db.get(Member, a.member_id), "room", a.date_id, db.get(Room, a.room_id).label, "未選房", hs.actor_of(request, db))
     db.execute(delete(Assignment).where(Assignment.id == assignment_id))
+    db.commit()
+    return {"ok": True}
+
+
+# ---- 假人：有人臨時不去但已付錢時，占住他的床位，讓房內其他人分攤不變 ----
+@lodging.post("/placeholders")
+def add_placeholder(body: PlaceholderIn, request: Request, db: Session = Depends(get_db)):
+    room = db.scalar(select(Room).where(Room.id == body.room_id).with_for_update())
+    if room is None:
+        raise HTTPException(status_code=404, detail="找不到房間")
+    if body.payer_id is not None:
+        payer = db.get(Member, body.payer_id)
+        if payer is None or payer.role == "helper":
+            raise HTTPException(status_code=404, detail="找不到要付這個床位的成員")
+    if sv.room_used(db, room.id) >= db.get(RoomType, room.room_type_id).capacity:
+        raise HTTPException(status_code=409, detail="這間房已滿，不能再加入假人")
+    db.add(RoomPlaceholder(room_id=room.id, date_id=room.date_id, label=body.label, payer_id=body.payer_id))
+    if body.payer_id is not None:
+        hs.log(db, db.get(Member, body.payer_id), "room", room.date_id, "",
+               f"{room.label}（{body.label}）", hs.actor_of(request, db) + "（加入假人）")
+    db.commit()
+    return {"ok": True}
+
+
+@lodging.delete("/placeholders/{placeholder_id}")
+def remove_placeholder(placeholder_id: int, request: Request, db: Session = Depends(get_db)):
+    p = db.get(RoomPlaceholder, placeholder_id)
+    if p is None:
+        raise HTTPException(status_code=404, detail="找不到假人")
+    if p.payer_id is not None and db.get(Member, p.payer_id):
+        room = db.get(Room, p.room_id)
+        hs.log(db, db.get(Member, p.payer_id), "room", p.date_id, f"{room.label if room else ''}（{p.label}）", "",
+               hs.actor_of(request, db) + "（移除假人）")
+    db.delete(p)
     db.commit()
     return {"ok": True}

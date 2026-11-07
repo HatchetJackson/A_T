@@ -33,10 +33,7 @@
     </section>
 
     <div class="msg-filters" role="group" aria-label="篩選 Filter">
-      <button type="button" class="btn btn-ghost btn-sm is-active" data-filter="all">全部 All</button>
-      <button type="button" class="btn btn-ghost btn-sm" data-filter="unread">未讀 Unread</button>
-      <button type="button" class="btn btn-ghost btn-sm" data-filter="system">系統 System</button>
-      <button type="button" class="btn btn-ghost btn-sm" data-filter="sent" id="sentFilter" hidden>我發的 Sent</button>
+      <span id="msgCats" class="msg-cats"></span>
       <button type="button" class="btn btn-primary btn-sm read-all" id="readAllBtn" hidden>全部標為已讀 Mark all read</button>
     </div>
     <div id="msgList" class="msg-list"></div>

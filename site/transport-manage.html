@@ -26,7 +26,7 @@
       <div class="tabs" role="tablist" aria-label="交通管理分頁">
         <button type="button" class="tab-btn" role="tab" id="tab-arrange" data-tab="arrange" aria-controls="panelArrange">🚗 車輛安排</button>
         <button type="button" class="tab-btn" role="tab" id="tab-fees" data-tab="fees" aria-controls="panelFees">💵 交通費</button>
-        <button type="button" class="tab-btn" role="tab" id="tab-settings" data-tab="settings" aria-controls="panelSettings">⚙️ 設定與車輛</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-settings" data-tab="settings" aria-controls="panelSettings">⚙️ 設定與車輛 <span class="tab-badge" id="applyBadge" hidden></span></button>
       </div>
 
       <div id="panelArrange" role="tabpanel" aria-labelledby="tab-arrange">
@@ -56,6 +56,11 @@
       </div>
 
       <div id="panelSettings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+        <section class="card apply-card" id="applySection" hidden>
+          <h2>開車申請</h2>
+          <p class="muted small">成員送出的開車申請。核准後會用申請時填的可載人數建立他的車，路段再由他自己或你在下方設定。</p>
+          <div id="applyList"></div>
+        </section>
         <section class="card">
           <h2>基本設定</h2>
           <form id="tSettingsForm" class="stack" novalidate>

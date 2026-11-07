@@ -235,6 +235,8 @@ function renderHotel(hotel) {
         meta.append(el("span", null, ["電話 Phone：", tel]));
     }
     body.append(el("div", { className: "hotel-name", text: hotel.name }), meta);
+    const map = mapLink(hotel.map_url, "📍 用 Google 地圖導航 Navigate");
+    if (map) body.append(el("p", { className: "hotel-map" }, [map]));
 }
 
 function renderPhase(phase) {
@@ -257,8 +259,18 @@ function renderMyCost(cost, phase) {
     const card = document.getElementById("myCost");
     const body = document.getElementById("myCostBody");
     // 還沒有任何分房時不顯示
-    card.hidden = phase === "planning" && cost.nights.length === 0;
+    card.hidden = phase === "planning" && cost.nights.length === 0 && !cost.payer;
     body.replaceChildren();
+    if (cost.payer) {
+        // 代墊人：先付旅館全額，實付 = 住宿費總額 − 已從其他人收到的錢
+        const p = cost.payer;
+        body.append(el("div", { className: "payer-box" }, [
+            el("p", { className: "payer-title" }, [bi("你是住宿費代墊人", "You are the lodging payer")]),
+            el("p", { className: "payer-calc" }, ["住宿費總額 " + money(p.hotel_total) + " − 已收 " + money(p.received) + " = ",
+                el("strong", { text: "你目前實付 " + money(p.net) })]),
+            el("p", { className: "small muted", text: "還沒收到 Still to collect：" + money(p.outstanding) })]));
+        return;
+    }
     if (cost.nights.length === 0) {
         body.append(el("p", { className: "muted small" }, [bi("你目前沒有和大家一起住的房間，所以不需付團體住宿費。",
             "You have no team-booked room, so there is no team lodging fee.")]));
@@ -444,7 +456,11 @@ function renderRoom(room, d, phase) {
         ]));
     }
     const beds = el("ul", { className: "beds" });
-    for (const o of room.occupants) beds.append(el("li", { className: o.member_id === me.id ? "is-me" : "", text: o.name }));
+    for (const o of room.occupants) {
+        beds.append(o.placeholder
+            ? el("li", { className: "is-placeholder", title: "占位床位（費用已有人負擔） Placeholder", text: "👤 " + o.name })
+            : el("li", { className: o.member_id === me.id ? "is-me" : "", text: o.name }));
+    }
     for (let i = room.occupants.length; i < room.capacity; i++) beds.append(el("li", { className: "is-empty", text: "空床位 Open" }));
     box.append(beds);
 

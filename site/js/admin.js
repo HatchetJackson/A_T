@@ -84,6 +84,12 @@ function renderSettings() {
     document.getElementById("hotelName").value = s.hotel_name;
     document.getElementById("hotelAddress").value = s.hotel_address;
     document.getElementById("hotelPhone").value = s.hotel_phone;
+    document.getElementById("hotelMapUrl").value = s.hotel_map_url || "";
+    const payer = document.getElementById("lodgingPayer");
+    payer.replaceChildren(el("option", { value: "", text: "尚未指定" }));
+    for (const m of state.members.filter((x) => x.role !== "helper")) {
+        payer.append(el("option", { value: String(m.id), text: m.name, selected: m.id === s.lodging_payer_id }));
+    }
 }
 
 document.getElementById("settingsForm").addEventListener("submit", (event) => {
@@ -93,7 +99,9 @@ document.getElementById("settingsForm").addEventListener("submit", (event) => {
         phase,
         hotel_name: document.getElementById("hotelName").value.trim(),
         hotel_address: document.getElementById("hotelAddress").value.trim(),
-        hotel_phone: document.getElementById("hotelPhone").value.trim()
+        hotel_phone: document.getElementById("hotelPhone").value.trim(),
+        hotel_map_url: document.getElementById("hotelMapUrl").value.trim(),
+        lodging_payer_id: Number(document.getElementById("lodgingPayer").value) || null
     }), "設定已儲存");
 });
 
@@ -339,6 +347,14 @@ function renderDayPanel(d) {
         for (const room of d.rooms) {
             const list = el("ul", { className: "beds" });
             for (const o of room.occupants) {
+                if (o.placeholder) {
+                    // 假人：顯示由誰付這個床位
+                    list.append(el("li", { className: "is-placeholder", title: o.payer ? "由 " + o.payer + " 付" : "沒有指定誰付（由代墊人吸收）" }, [
+                        "👤 " + o.name + (o.payer ? "（" + o.payer + " 付）" : "") + " ",
+                        el("button", { type: "button", className: "chip-x", title: "移除假人", text: "×",
+                            onclick: () => act(() => Api.del("api/admin/placeholders/" + o.placeholder_id), "已移除假人") })]));
+                    continue;
+                }
                 list.append(el("li", null, [o.name + " ",
                     el("button", { type: "button", className: "chip-x", title: "移出", text: "×",
                         onclick: () => act(() => Api.del("api/admin/assignments/" + o.assignment_id), "已移出") })]));
@@ -391,6 +407,7 @@ function renderAdminRoom(room, d, list, groupMembers) {
         el("label", { className: "toggle" }, [reserveBox, " 保留（其他人不能自行選入或離開）"]),
         el("div", { className: "assign-row" }, [pick, assignBtn]),
         el("label", { className: "toggle small" }, [allNights, " 同時放入此人其他晚上的「" + room.label + "」"]),
+        full ? null : placeholderForm(room),
         el("button", { type: "button", className: "btn btn-danger btn-sm", text: "刪除房間",
             onclick: () => {
                 if (confirm("刪除 " + room.label + "？房內的人會被移出。"))
@@ -400,6 +417,22 @@ function renderAdminRoom(room, d, list, groupMembers) {
     applyRoomColor(box, room.color, room.shade);
     if (full) box.querySelector(".assign-row").append(el("span", { className: "muted small", text: "已滿" }));
     return box;
+}
+
+/* 加入假人：有人臨時不去但已經付了錢，用假人占住床位，房內其他人分攤不變 */
+function placeholderForm(room) {
+    const label = el("input", { maxLength: 30, value: "假人", "aria-label": "假人名稱" });
+    const payer = el("select", { "aria-label": "這個床位由誰付" }, [el("option", { value: "", text: "不指定誰付" })]);
+    for (const m of state.members.filter((x) => x.role !== "helper")) payer.append(el("option", { value: String(m.id), text: m.name + " 付" }));
+    const add = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "加入假人" });
+    add.addEventListener("click", () => {
+        const name = label.value.trim() || "假人";
+        if (name.length > 30) { showToast("名稱最多 30 字"); return; }
+        act(() => Api.post("api/admin/placeholders", { room_id: room.id, label: name, payer_id: Number(payer.value) || null }), "已加入假人");
+    });
+    return collapsible("👤 加入假人（占床位）", "", el("div", { className: "stack" }, [
+        el("p", { className: "small muted", text: "有人臨時不去、但已付了原本的住宿費時使用：假人占一個床位，房內其他人每人分攤的金額不變。選「誰付」會把這個床位的費用算在他身上。" }),
+        el("div", { className: "assign-row" }, [label, payer, add])]), "placeholder-fold");
 }
 
 function stat(num, label, isMain) {

@@ -64,10 +64,11 @@ def test_driver_default_meet_and_notifications(admin):
     r = cs["WD_Driver"].post("/api/transport/my-car/meet/notify", json={"date_id": mon, "leg": "to_venue"})
     assert r.status_code == 200 and r.json()["sent"] == 1
     msgs = cs["WD_Rider"].get("/api/messages").json()["messages"]
-    assert any(m["body"].startswith("【集合】") and "07:00" in m["body"] and m["sender"] == "駕駛 WD_Driver" for m in msgs)
+    assert any(m["body"].startswith("【集合】") and "07:00" in m["body"] and m["sender_role"] == "駕駛"
+               and m["sender_name"] == "WD_Driver" and m["as_role"] == "乘客" and m["category"] == "meet" for m in msgs)
     rv = cs["WD_Rider"].get("/api/transport").json()
     leg = next(l for l in next(d for d in rv["dates"] if d["id"] == mon)["legs"] if l["leg"] == "to_venue")
-    assert leg["choice"]["meet"] == {"time": "07:00", "place": "<b>校門</b>"} and leg["choice"]["driver"] == "WD_Driver"
+    assert leg["choice"]["meet"] == {"time": "07:00", "place": "<b>校門</b>", "map_url": ""} and leg["choice"]["driver"] == "WD_Driver"
 
     # 安排看板與交通費分開
     ov = cs["WD_Trans"].get("/api/transport/manage/overview").json()

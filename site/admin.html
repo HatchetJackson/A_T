@@ -44,6 +44,10 @@
           <label class="field"><span>旅館名稱</span><input id="hotelName" maxlength="100"></label>
           <label class="field"><span>地址</span><input id="hotelAddress" maxlength="200"></label>
           <label class="field"><span>聯絡電話</span><input id="hotelPhone" maxlength="30" inputmode="tel"></label>
+          <label class="field"><span>Google 地圖連結（選填，成員可直接點來導航）<small class="muted">在 Google 地圖按「分享 → 複製連結」後貼上</small></span>
+            <input id="hotelMapUrl" type="url" maxlength="300" placeholder="https://maps.app.goo.gl/…"></label>
+          <label class="field"><span>住宿費代墊人<small class="muted">先付旅館全額的人；他實付的錢 = 住宿費總額 − 已從其他人收到的錢</small></span>
+            <select id="lodgingPayer"></select></label>
           <button type="submit" class="btn btn-primary">儲存設定</button>
         </form>
       </section>

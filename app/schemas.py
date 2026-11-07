@@ -30,11 +30,38 @@ class AttendanceUpdate(BaseModel):
     entries: list[AttendanceEntry] = Field(max_length=60)
 
 
+# Google 地圖連結：只接受 https 開頭、Google 地圖網域的網址（避免 javascript: 之類的連結）
+MAP_HOSTS = ("maps.google.com", "www.google.com", "google.com", "maps.app.goo.gl", "goo.gl", "g.co",
+             "www.google.com.tw", "google.com.tw", "maps.google.com.tw")
+
+
+def map_url(v: str) -> str:
+    from urllib.parse import urlsplit
+    v = (v or "").strip()
+    if not v:
+        return ""
+    if len(v) > 300 or any(c.isspace() or ord(c) < 32 for c in v):
+        raise ValueError("地圖連結格式不正確")
+    u = urlsplit(v)
+    host = (u.hostname or "").lower()
+    if u.scheme != "https" or host not in MAP_HOSTS or u.username or u.password or u.port:
+        raise ValueError("請貼上 Google 地圖的分享連結（https://maps.app.goo.gl/… 或 https://www.google.com/maps/…）")
+    if host in ("www.google.com", "google.com", "www.google.com.tw", "google.com.tw") and not u.path.startswith("/maps"):
+        raise ValueError("請貼上 Google 地圖的連結")
+    if host in ("goo.gl", "g.co") and not u.path.startswith(("/maps", "/kgs")):
+        raise ValueError("請貼上 Google 地圖的連結")
+    return v
+
+
 class SettingsUpdate(BaseModel):
     phase: Phase
     hotel_name: str = Field(default="", max_length=100)
     hotel_address: str = Field(default="", max_length=200)
     hotel_phone: str = Field(default="", max_length=30)
+    hotel_map_url: str = Field(default="", max_length=300)
+    lodging_payer_id: int | None = None
+
+    _m = field_validator("hotel_map_url")(classmethod(lambda cls, v: map_url(v)))
 
     _c = field_validator("hotel_name", "hotel_address", "hotel_phone")(_clean)
 
@@ -221,7 +248,8 @@ class RoleUpdate(BaseModel):
 
 
 class MessageIn(BaseModel):
-    recipient_id: int | None = None  # None = 所有人
+    recipient_id: int | None = None  # None = 依 audience 群發
+    audience: Literal["all", "drivers"] = "all"
     body: str = Field(min_length=1, max_length=1000)
 
     @field_validator("body")
@@ -249,6 +277,9 @@ class MeetIn(BaseModel):
     leg: Leg
     time: str = Field(default="", max_length=5)
     place: str = Field(default="", max_length=80)
+    map_url: str = Field(default="", max_length=300)
+
+    _m = field_validator("map_url")(classmethod(lambda cls, v: map_url(v)))
 
     @field_validator("time")
     @classmethod
@@ -295,3 +326,25 @@ class MatchIn(BaseModel):
 
 class MatchesUpdate(BaseModel):
     matches: list[MatchIn] = Field(default_factory=list, max_length=6)
+
+
+class DriverApply(BaseModel):
+    seats: int = Field(ge=1, le=12)
+    note: str = Field(default="", max_length=100)
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, v: str) -> str:
+        return _clean(v)
+
+
+class PlaceholderIn(BaseModel):
+    room_id: int
+    label: str = Field(default="假人", max_length=30)
+    payer_id: int | None = None
+
+    @field_validator("label")
+    @classmethod
+    def clean_label(cls, v: str) -> str:
+        v = _clean(v)
+        return v or "假人"

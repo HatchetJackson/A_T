@@ -55,6 +55,7 @@ async function loadPersonal() {
     const view = await getView();
     if (!view) return;
     document.getElementById("personal").hidden = false;
+    renderApply(view);
     renderPersonal(view, {
         banner: document.getElementById("transportBanner"),
         cost: document.getElementById("tCostBody"),
@@ -96,6 +97,55 @@ function renderPersonal(view, ctx) {
             return open ? open + " 段未選" : (d.needs_transport ? "已選好" : "");
         }
     }));
+}
+
+/* 申請當駕駛：交通負責人核准後才成為駕駛 */
+function renderApply(view) {
+    const card = document.getElementById("applyCard");
+    const body = document.getElementById("applyBody");
+    body.replaceChildren();
+    card.hidden = Boolean(view.my_car) || view.member.role === "helper";
+    if (card.hidden) return;
+    const a = view.application;
+    if (a && a.status === "pending") {
+        const cancel = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "撤回申請 Withdraw" });
+        cancel.addEventListener("click", async () => {
+            if (!confirm("撤回開車申請？")) return;
+            try { await Api.del("api/transport/driver-apply"); showToast("已撤回 Withdrawn"); } catch (error) { showToast(error.message); }
+            await loadPersonal();
+        });
+        body.append(el("p", { className: "notice" }, [bi("你的開車申請（可載 " + a.seats + " 人）正在等交通負責人核准。",
+            "Your application (" + a.seats + " seats) is waiting for approval.")]), el("div", { className: "modal-actions" }, [cancel]));
+        return;
+    }
+    if (view.locked) {
+        body.append(el("p", { className: "muted small" }, [bi("交通已安排完畢；想幫忙開車請直接聯絡交通負責人。", "Transport is arranged. Contact the transport manager.")]));
+        return;
+    }
+    if (a && a.status === "rejected") {
+        body.append(el("p", { className: "notice small" }, [bi("上次的申請沒有被核准，有疑問請聯絡交通負責人；也可以重新申請。", "Your last application was not approved.")]));
+    }
+    const seats = el("input", { type: "number", min: 1, max: 12, value: "3", className: "price-input", "aria-label": "可載乘客數 Seats" });
+    const note = el("input", { maxLength: 100, placeholder: "例如 車款、哪幾天可以開 e.g. car, days", "aria-label": "備註 Note" });
+    const send = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "送出申請 Apply" });
+    send.addEventListener("click", async () => {
+        const n = Number(seats.value);
+        if (!Number.isInteger(n) || n < 1 || n > 12) { showToast("可載人數請填 1–12 / Seats must be 1–12"); return; }
+        if (note.value.length > 100) { showToast("備註最多 100 字"); return; }
+        try {
+            await Api.post("api/transport/driver-apply", { seats: n, note: note.value.trim() });
+            showToast("已送出，等交通負責人核准 Sent");
+        } catch (error) {
+            showToast(error.message);
+        }
+        await loadPersonal();
+    });
+    body.append(
+        el("p", { className: "small" }, [bi("願意開車載隊友嗎？送出申請後，交通負責人核准你就會成為駕駛，可以設定載人的日期與路段。",
+            "Willing to drive teammates? Once approved, you can set the legs you drive.")]),
+        el("div", { className: "inline-form" }, [
+            el("label", { className: "field" }, [el("span", { text: "可載乘客數 Seats" }), seats]),
+            el("label", { className: "field grow" }, [el("span", { text: "備註 Note（選填）" }), note]), send]));
 }
 
 function renderCosts(view, box) {
@@ -176,13 +226,14 @@ function renderDay(view, d, ctx, arranged) {
 
 /* 集合時間與地點（駕駛設定；只有出發的路段有） */
 function meetLine(meet, isDriver) {
-    if (!meet || !(meet.time || meet.place)) {
+    if (!meet || !(meet.time || meet.place || meet.map_url)) {
         return el("p", { className: "meet-line is-empty" }, [bi(isDriver ? "集合資訊：尚未設定（到「我的開車行程」設定）" : "集合資訊：駕駛尚未設定",
             isDriver ? "Meeting info not set yet" : "The driver has not set the meeting info yet")]);
     }
     return el("p", { className: "meet-line" }, [
         el("span", { className: "meet-k", text: "集合 Meet" }),
-        el("strong", { text: meet.time || "時間未定" }), " · ", el("strong", { text: meet.place || "地點未定" })]);
+        el("strong", { text: meet.time || "時間未定" }), " · ", el("strong", { text: meet.place || "地點未定" }),
+        mapLink(meet.map_url, "📍 導航 Map")]);
 }
 
 function choiceSentence(c) {
@@ -343,24 +394,27 @@ function meetEditor(view, t) {
     const place = el("input", { type: "text", maxLength: 80, value: t.meet?.place || "", placeholder: "例如 校門口 e.g. School gate",
         "aria-label": "集合地點 Meeting place" });
     const save = async (quiet) => {
-        const body = { date_id: t.date_id, leg: t.leg, time: time.value, place: place.value.trim() };
+        const body = { date_id: t.date_id, leg: t.leg, time: time.value, place: place.value.trim(), map_url: map.value.trim() };
         if (body.place.length > 80) { showToast("地點最多 80 字"); return false; }
+        if (body.map_url && !body.map_url.startsWith("https://")) { showToast("地圖連結要用 https:// 開頭的 Google 地圖分享連結"); return false; }
         try {
             await Api.put("api/transport/my-car/meet", body);
             if (!quiet) showToast("已儲存集合資訊 Saved");
-            t.meet = { time: body.time, place: body.place };
+            t.meet = { time: body.time, place: body.place, map_url: body.map_url };
             return true;
         } catch (error) {
             showToast(error.message);
             return false;
         }
     };
+    const map = el("input", { type: "url", maxLength: 300, value: t.meet?.map_url || "", placeholder: "https://maps.app.goo.gl/…（選填）",
+        "aria-label": "集合地點 Google 地圖連結 Map link" });
     const saveBtn = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "儲存 Save" });
     saveBtn.addEventListener("click", () => save(false));
     const notify = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "通知乘客 Notify",
         disabled: !t.passengers.length, title: t.passengers.length ? "" : "這一段還沒有乘客" });
     notify.addEventListener("click", async () => {
-        if (!time.value && !place.value.trim()) { showToast("請先填集合時間或地點"); return; }
+        if (!time.value && !place.value.trim() && !map.value.trim()) { showToast("請先填集合時間或地點"); return; }
         if (!(await save(true))) return;
         if (!confirm("把集合資訊發給這一段的 " + t.passengers.length + " 位乘客？")) return;
         try {
@@ -373,6 +427,7 @@ function meetEditor(view, t) {
     return el("div", { className: "meet-editor" }, [
         el("label", { className: "field" }, [el("span", { text: "集合時間 Time" }), time]),
         el("label", { className: "field meet-place" }, [el("span", { text: "集合地點 Place" }), place]),
+        el("label", { className: "field meet-map" }, [el("span", { text: "Google 地圖連結 Map link（選填）" }), map]),
         el("div", { className: "meet-actions" }, [saveBtn, notify])
     ]);
 }
@@ -477,6 +532,7 @@ async function loadManage() {
     renderManageSettings();
     renderBusTable();
     renderCars();
+    renderApplications();
     renderBoard();
     renderActAs();
     renderFees(manageData, true, loadManage);
@@ -549,13 +605,13 @@ function carShape(c, showMeet) {
         [el("span", { className: "seat-k", text: "駕駛" }), c.driver]));
     for (const p of c.passengers) seats.append(el("span", { className: "seat", text: p }));
     for (let i = c.passengers.length; i < c.seats; i++) seats.append(el("span", { className: "seat is-empty", text: "空位" }));
-    const meet = c.meet && (c.meet.time || c.meet.place) ? (c.meet.time || "?") + " · " + (c.meet.place || "?") : "未設定集合";
+    const meet = c.meet && (c.meet.time || c.meet.place || c.meet.map_url) ? (c.meet.time || "?") + " · " + (c.meet.place || "?") : "未設定集合";
     return el("div", { className: "car-shape" + (c.driving ? "" : " is-warn") }, [
         el("div", { className: "car-roof", "aria-hidden": "true" }),
         el("div", { className: "car-body" }, [
             el("p", { className: "car-title" }, [c.driver + " 的車", el("span", { className: "car-cap", text: c.passengers.length + "/" + c.seats })]),
             seats,
-            showMeet ? el("p", { className: "car-meet", text: "集合：" + meet }) : null,
+            showMeet ? el("p", { className: "car-meet" }, ["集合：" + meet + " ", c.meet ? mapLink(c.meet.map_url, "📍") : null]) : null,
             c.driving ? null : el("p", { className: "car-warn", text: "⚠ 駕駛這段沒有選自己開車" })
         ]),
         el("div", { className: "car-wheels", "aria-hidden": "true" }, [el("span"), el("span")])
@@ -680,6 +736,30 @@ document.getElementById("carForm")?.addEventListener("submit", (event) => {
         if (r) document.getElementById("carSeats").value = "";
     });
 });
+
+/* ---------- 開車申請 ---------- */
+function renderApplications() {
+    const apps = manageData.applications;
+    const badge = document.getElementById("applyBadge");
+    badge.hidden = !apps.length;
+    badge.textContent = String(apps.length);
+    document.getElementById("applySection").hidden = !apps.length;
+    const list = document.getElementById("applyList");
+    list.replaceChildren();
+    for (const a of apps) {
+        const ok = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "核准" });
+        ok.addEventListener("click", () => manageAct(() => Api.post("api/transport/manage/applications/" + a.id + "/approve"), "已核准 " + a.name));
+        const no = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "不核准" });
+        no.addEventListener("click", () => {
+            if (confirm("不核准 " + a.name + " 的開車申請？他會收到通知。"))
+                manageAct(() => Api.post("api/transport/manage/applications/" + a.id + "/reject"), "已通知 " + a.name);
+        });
+        list.append(el("div", { className: "apply-row" }, [
+            el("div", null, [el("strong", { text: a.name }), el("span", { className: "muted", text: "　可載 " + a.seats + " 人" }),
+                a.note ? el("p", { className: "small", text: "備註：" + a.note }) : null]),
+            el("div", { className: "meet-actions" }, [no, ok])]));
+    }
+}
 
 /* ---------- 代成員修改 ---------- */
 function renderActAs() {

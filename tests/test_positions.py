@@ -53,8 +53,10 @@ def test_positions_and_permissions(admin):
     assert cs["P_Trans"].get("/api/notices").json()["can_edit"] is True
     assert cs["P_Player"].get("/api/notices").json()["can_edit"] is False
     # 發訊息：負責人可以，署名帶職位
-    assert cs["P_Lodge"].post("/api/messages", json={"body": "請繳住宿費"}).status_code == 200
-    assert any(m["sender"] == "住宿負責人 P_Lodge" for m in cs["P_Player"].get("/api/messages").json()["messages"])
+    assert cs["P_Lodge"].post("/api/messages", json={"body": "請繳住宿費"}).status_code == 403
+    assert cs["P_Lodge"].post("/api/messages", json={"recipient_id": ids["P_Player"], "body": "請繳住宿費"}).status_code == 200
+    assert any(m["sender_role"] == "住宿負責人" and m["sender_name"] == "P_Lodge"
+               for m in cs["P_Player"].get("/api/messages").json()["messages"])
     # 小巴代墊人必須有交通權限
     assert admin.put("/api/transport/manage/settings", json={"origin_name": "學校", "bus_payer_id": ids["P_Lodge"]}).status_code == 422
     assert admin.put("/api/transport/manage/settings", json={"origin_name": "學校", "bus_payer_id": ids["P_Trans"]}).status_code == 200

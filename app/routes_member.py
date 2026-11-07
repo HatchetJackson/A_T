@@ -183,10 +183,12 @@ def board(member: Member = Depends(current_lodging_member), db: Session = Depend
         out.append(item)
     hotel = None
     if s.hotel_name:
-        hotel = {"name": s.hotel_name, "address": s.hotel_address, "phone": s.hotel_phone}
+        hotel = {"name": s.hotel_name, "address": s.hotel_address, "phone": s.hotel_phone, "map_url": s.hotel_map_url}
     mine = sv.member_costs(db).get(member.id, {"total": 0, "nights": []})
     cost = {**mine, "paid": member.paid, "paid_amount": member.paid_amount,
             "changed": member.paid and member.paid_amount != mine["total"]}
+    if s.lodging_payer_id == member.id:
+        cost["payer"] = sv.payer_summary(db)  # 代墊人：實付 = 總額 − 已收
     # 非球員（教練、領隊、隨行人員）：前端用來標示並從球員人數扣除
     staff = dict(db.execute(select(Member.name, Member.role).where(Member.role.not_in(("player", "helper")))).all())
     return {"phase": s.phase, "hotel": hotel, "dates": out, "my_cost": cost,
@@ -212,7 +214,7 @@ def join_room(room_id: int, member: Member = Depends(current_lodging_member), db
         raise HTTPException(status_code=403, detail="這間房已由負責人保留 / This room is reserved by the organizer")
     if current and db.get(Room, current.room_id).reserved:
         raise HTTPException(status_code=403, detail="你的房間由負責人安排，無法自行換房 / Your room was assigned by the organizer")
-    used = db.scalar(select(func.count()).select_from(Assignment).where(Assignment.room_id == room.id))
+    used = sv.room_used(db, room.id)
     if used >= capacity:
         raise HTTPException(status_code=409, detail="這間房已滿 / This room is full")
     before_label = db.get(Room, current.room_id).label if current else "未選房"

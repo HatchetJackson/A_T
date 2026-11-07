@@ -25,12 +25,14 @@ const GUIDES = {
                 ["系統會依你的出席與住宿，自動列出你每天需要的路段（例如 學校 → 比賽場地）。", "Your legs are listed automatically from your attendance."],
                 ["每一段選一種：小巴（有開時）、搭某位成員的車、自行前往。已滿的選項不能選。", "Choose minibus, a member’s car, or on your own for each leg."],
                 ["「我的交通費」會列出小巴費要付給代墊人多少、搭車費要付給哪位駕駛多少。", "“My transport cost” shows what to pay and to whom."]],
-              tips: [["交通負責人設為「安排完畢」後，你只會看到自己的交通方式、同車的人，以及駕駛設定的集合時間與地點，不能再自己修改。", "Once arranged, you only see your own transport and meeting info, and cannot change it."]] },
+              tips: [["想幫忙開車載人？在交通頁「我可以開車載人」填可載人數送出申請，交通負責人核准後你就是駕駛。", "Want to drive? Apply on the Transport page; the transport manager approves it."],
+                ["交通負責人設為「安排完畢」後，你只會看到自己的交通方式、同車的人，以及駕駛設定的集合時間與地點，不能再自己修改。", "Once arranged, you only see your own transport and meeting info, and cannot change it."]] },
             { icon: "📋", name: ["注意事項與比賽資訊", "Notes and match info"], where: ["側邊欄 → 注意事項", "Sidebar → Notes"], steps: [
                 ["上方「比賽資訊」每天一張卡片：對手、球衣顏色、比賽時間，以及球員要到場集合的時間。", "Match cards show opponent, jersey, kick-off and assembly time."],
                 ["下方是要帶的東西；勾選框只是幫你自己確認，不會儲存。", "Below is the packing list; checkboxes are not saved."]] },
             { icon: "🔔", name: ["通知", "Messages"], where: ["側邊欄 → 通知（紅色數字是未讀數）", "Sidebar → Messages"], steps: [
                 ["訊息分成：公告（給所有人）、私訊（只給你，包含駕駛發的集合通知）、系統（例如你的車被取消，要重新選擇）。", "Announcements, direct messages (incl. meeting notices) and system notices."],
+                ["每則訊息會標出分類（公告、駕駛群組、私訊、集合通知、住宿通知、交通通知）、發送人的身分（系統、社長、駕駛…），以及你是以什麼身分收到（球員、乘客、駕駛…）；上方可以依分類篩選。", "Each message shows its category, the sender’s role and the role you received it as."],
                 ["看完後按該則的「標為已讀」，或按「全部標為已讀」，未讀數字才會消失。", "Press “Mark as read” (or “Mark all read”) to clear the unread count."]] }
         ]
     },
@@ -59,6 +61,7 @@ const GUIDES = {
               warn: [["如果你把自己的交通改成不開車，交通負責人、社長、副社長和這段的乘客都會收到通知。", "If you switch away from driving, managers and your passengers are notified."]] },
             { icon: "📍", name: ["集合時間地點與一鍵通知", "Meeting info and notify"], where: ["我的開車行程 → 每一段的「集合時間／集合地點」", "My driving → each leg"], steps: [
                 ["出發的路段（學校 → 住宿處、學校 → 比賽場地、住宿處 → 比賽場地）可以填集合時間與地點，按「儲存」。", "For departure legs, fill in the time and place and press Save."],
+                ["地點也可以貼上 Google 地圖的分享連結（在 Google 地圖按「分享 → 複製連結」），乘客點了就能直接導航。", "You can also paste a Google Maps share link so passengers can navigate."],
                 ["按「通知乘客」會把集合資訊私訊給這一段搭你車的所有乘客（會先自動儲存）。", "“Notify” sends the meeting info to this leg’s passengers."]],
               tips: [["乘客在交通頁也看得到你設定的集合資訊；改了時間地點記得再通知一次。", "Passengers also see it on their Transport page; notify again after changes."]] },
             { icon: "🔧", name: ["設定我的車", "My car"], where: ["我的開車行程 → 設定我的車", "My driving → Set up my car"], steps: [
@@ -88,6 +91,7 @@ const GUIDES = {
                 ["取消勾選就立即收回權限。接送駕駛不是社員，不能擔任負責人。", "Untick to remove. Helper drivers can’t be managers."]] },
             { icon: "💵", name: ["查看住宿費與交通費（唯讀）", "View fees (read only)"], where: ["側邊欄 → 住宿費／交通費", "Sidebar → Lodging fees / Transport fees"], steps: [
                 ["住宿費列出每個人的應付金額與付款狀態；交通費列出小巴費付款狀態與每位駕駛可收的車資。", "See lodging payments, minibus payments and car fares."],
+                ["在「通知」頁可以發給所有人或所有駕駛，也可以發給某一個人。", "On Messages you can message everyone, all drivers, or one person."],
                 ["可以下載 PDF，但不能標記付款；標記付款由住宿負責人、交通負責人處理。", "You can download PDFs but cannot mark payments."]] },
             { icon: "🕘", name: ["變更紀錄、名單與通知", "History, roster, messages"], where: ["側邊欄 → 社長", "Sidebar"], steps: [
                 ["可以看所有類別的變更紀錄、球員出席名單，並編輯注意事項與比賽資訊。", "View all history and the roster; edit notes and match info."],
@@ -99,14 +103,17 @@ const GUIDES = {
         intro: ["負責所有住宿事務：階段、旅館資料、房型、房間、分配與收款。比賽日期與成員名單由管理員設定。", "You run lodging: phase, hotel, room types, rooms, assignments and payments."],
         modules: [
             { icon: "⚙️", name: ["階段與旅館", "Phase and hotel"], where: ["側邊欄 → 住宿負責人 → 住宿管理", "Sidebar → Lodging admin"], steps: [
-                ["「規劃中」只統計人數；確定旅館後填旅館名稱、地址、電話，再切到「開放選房」讓大家選房。", "Planning counts people; fill in the hotel, then switch to Open."],
+                ["「規劃中」只統計人數；確定旅館後填旅館名稱、地址、電話與 Google 地圖連結（成員點了可以直接導航），再切到「開放選房」讓大家選房。", "Planning counts people; fill in the hotel and map link, then switch to Open."],
+                ["「住宿費代墊人」選先付旅館全額的人。", "Choose the lodging payer — the person who pays the hotel."],
                 ["訂完房、名單確定後切到「鎖定名單」，成員就不能再改出席或自己換房。", "Lock the list when booking is final."]] },
             { icon: "🛏", name: ["房型、房間與分配", "Rooms and assignments"], where: ["住宿管理 → 房型／每日房間與出席", "Lodging admin"], steps: [
                 ["先新增房型（名稱、可住人數、每晚房價），再到「每日房間與出席」一天一天新增房間。", "Add room types, then add rooms day by day."],
                 ["每間房可以「放入」當晚一起訂的人，可同時放入他其他晚上的同一間；勾「保留」後，其他人不能自己選入或離開。", "Assign people (optionally on all nights) and reserve rooms."]],
-              tips: [["每天的卡片也有出賽球員人數、未填寫名單與尚未選房的人，方便提醒。", "Each day shows players, who hasn’t answered, and who has no room."]] },
+              tips: [["每天的卡片也有出賽球員人數、未填寫名單與尚未選房的人，方便提醒。", "Each day shows players, who hasn’t answered, and who has no room."]],
+              warn: [["有人臨時從一起訂改成不去、但已付了錢：在那間房點開「加入假人」，假人會占一個床位，房內其他人每人分攤不變；選「誰付」可把這個床位的費用算在他身上（例如原本那個人），不選就由代墊人吸收。", "Use a placeholder to keep a bed paid for when someone drops out."]] },
             { icon: "💰", name: ["住宿費收款", "Lodging payments"], where: ["側邊欄 → 住宿費", "Sidebar → Lodging fees"], steps: [
                 ["收到錢後按「標記已付」；標記後若金額變動（例如有人換房）會出現「金額已變動」，確認後按「以新金額標記」。", "Mark paid; re-mark when the amount changes."],
+                ["代墊人那一列不依房間計算：代墊人實付 = 住宿費總額（所有房間的房價，含空房）− 已從其他人收到的錢。", "The payer’s amount is hotel total minus what has been collected."],
                 ["可勾「只顯示需付款的人」；「下載 PDF」會開啟列印視窗，選「另存為 PDF」。", "Filter people who owe; Download PDF opens print."]] },
             { icon: "🕘", name: ["變更紀錄與通知", "History and alerts"], where: ["側邊欄 → 變更紀錄／通知", "Sidebar"], steps: [
                 ["可看到每個人出席與房間的每次修改；紅底代表從「和大家一起訂」改成其他選項。", "Red rows left team booking."],
@@ -120,7 +127,8 @@ const GUIDES = {
             { icon: "⚙️", name: ["設定與車輛", "Settings and cars"], where: ["交通管理 → ⚙️ 設定與車輛", "Transport admin → Settings"], steps: [
                 ["設定出發地名稱與車資：遠程（學校 ↔ 比賽場地、學校 ↔ 住宿處）、近程（住宿處 ↔ 比賽場地），所有駕駛同一價格。", "Set the origin and the long/short fares."],
                 ["小巴：開關「這次有訂小巴」、選代墊人，每天填價格、人數上限（0 為不限）與有開的路段。", "Minibus: on/off, payer, daily price, capacity and legs."],
-                ["駕駛：選成員並填可載人數，點開那台車勾選可搭乘的路段；駕駛本人需要的路段會自動設成「自己開車」。", "Drivers: add a member, set seats and legs; the driver is set to “I'm driving”."]] },
+                ["駕駛：選成員並填可載人數，點開那台車勾選可搭乘的路段；駕駛本人需要的路段會自動設成「自己開車」。", "Drivers: add a member, set seats and legs; the driver is set to “I'm driving”."],
+                ["成員送出開車申請時你會收到通知，分頁上會出現紅色數字；在「開車申請」按「核准」就會用他填的人數建立車輛，按「不核准」他會收到通知。", "Approve or reject driver applications at the top of the tab."]] },
             { icon: "🚗", name: ["車輛安排", "Arrangement"], where: ["交通管理 → 🚗 車輛安排", "Transport admin → Arrangement"], steps: [
                 ["每天每一段把每台車畫成車子：駕駛、乘客與空位一目了然；右側列出小巴、自行前往、未選擇，以及當天沒去的人。", "Each car shows the driver, passengers and empty seats; others are listed on the right."],
                 ["車子出現「⚠」代表駕駛這段沒有選自己開車，請確認。", "⚠ means the driver isn’t driving this leg."],
@@ -129,7 +137,9 @@ const GUIDES = {
                 ["勾選後，成員只看得到自己的交通方式、同車的人與集合資訊，不能再自己修改。", "Members only see their own arrangement and cannot change it."],
                 ["之後如果駕駛改成不開車，或車輛的日期、路段有變動，交通負責人、社長、副社長（與受影響的乘客）都會收到通知。", "Later driver or leg changes notify managers, officers and affected passengers."]] },
             { icon: "💵", name: ["交通費", "Fees"], where: ["交通管理 → 💵 交通費", "Transport admin → Fees"], steps: [
-                ["小巴費可以標記付款、下載 PDF；汽車費列出每位駕駛可收多少（點開看明細，不追蹤付款）。", "Mark minibus payments; see what each driver collects."]] }
+                ["小巴費可以標記付款、下載 PDF；汽車費列出每位駕駛可收多少（點開看明細，不追蹤付款）。", "Mark minibus payments; see what each driver collects."]] },
+            { icon: "📣", name: ["群發給所有駕駛", "Message all drivers"], where: ["側邊欄 → 通知 → 發送訊息", "Messages → Send"], steps: [
+                ["收件人選「所有駕駛」，同一則訊息會發給目前所有駕駛（包含之後才加入的駕駛也看得到）。", "Choose “All drivers” to send one message to every driver."]] }
         ]
     }
 };

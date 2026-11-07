@@ -1,7 +1,12 @@
 """訊息通知 API。
 
-- 收件匣：成員看得到「給所有人」與「給自己」的訊息，以及自己發出的訊息；管理員看得到全部。
-- 發送：管理員、檢視者、教練可以發給所有人或指定某個人。
+- 收件匣：成員看得到「給所有人」、「給所有駕駛」（自己是駕駛時）與「給自己」的訊息，以及自己發出的訊息；
+  管理員（管理員模式）看得到全部。
+- 每則訊息附上：發送人身分（系統、管理員、社長、駕駛…）、收件人是以什麼身分收到（球員、交通負責人、乘客…）、分類。
+- 發送權限（後端檢查）：
+  - 給所有人：管理員、社長、副社長
+  - 給所有駕駛：管理員、社長、副社長、交通負責人
+  - 給某一個人：管理員、社長、副社長、負責人、教練
 - 系統通知（例如有人取消搭車）由 notify.py 自動產生。
 """
 from datetime import datetime, timezone
@@ -12,12 +17,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import notify as nt
-from .config import ADMIN_EMAILS
-from .db import Member, Message, MessageRead, get_db
+from .db import Car, Member, Message, MessageRead, get_db
 from .schemas import MessageIn
 from .security import admin_active, check_csrf, perms_of, position_label
 
 router = APIRouter(prefix="/api/messages")
+
+ROLE_LABEL = {"player": "球員", "coach": "教練", "leader": "領隊", "helper": "接送駕駛", "companion": "隨行人員"}
+CATEGORY_LABEL = {"announce": "公告", "drivers": "駕駛群組", "direct": "私訊", "meet": "集合通知",
+                  "lodging": "住宿通知", "transport": "交通通知"}
 
 
 def _who(request: Request, db: Session) -> tuple[bool, Member | None]:
@@ -35,22 +43,72 @@ def _who(request: Request, db: Session) -> tuple[bool, Member | None]:
     return is_admin, member
 
 
-def _can_send(is_admin: bool, member: Member | None) -> bool:
-    return is_admin or bool(member and (perms_of(member) or member.role == "coach"))
+def _is_driver(db: Session, member: Member) -> bool:
+    return db.scalar(select(Car.id).where(Car.driver_id == member.id)) is not None
 
 
-def _visible(member: Member | None, is_admin: bool):
+def _send_rights(is_admin: bool, member: Member | None) -> dict:
+    if is_admin:
+        return {"all": True, "drivers": True, "one": True}
+    perms = perms_of(member)
+    return {"all": "officer" in perms,
+            "drivers": "officer" in perms or "transport" in perms,
+            "one": bool(perms) or member.role == "coach"}
+
+
+def _visible(db: Session, member: Member | None, is_admin: bool):
     q = select(Message)
     if member is not None and not is_admin:
-        q = q.where(or_(Message.recipient_id.is_(None), Message.recipient_id == member.id,
-                        Message.sender_member_id == member.id))
+        group = Message.recipient_id.is_(None) & (Message.audience != "drivers")
+        if _is_driver(db, member):
+            group = Message.recipient_id.is_(None)
+        q = q.where(or_(group, Message.recipient_id == member.id, Message.sender_member_id == member.id))
     return q
+
+
+def _category(m: Message) -> str:
+    if m.category:
+        return m.category
+    # 版本 15 以前的訊息沒有分類：依種類與內容推斷
+    if m.kind == "broadcast":
+        return "announce"
+    if m.kind == "direct":
+        return "meet" if m.body.startswith("【集合】") else "direct"
+    if m.body.startswith(("【出席變更】", "【新填寫】", "【房間")):
+        return "lodging"
+    return "transport"
+
+
+def _sender_role(m: Message) -> str:
+    if m.sender_role:
+        return m.sender_role
+    if m.kind == "system":
+        return "系統"
+    return m.sender.split(" ")[0] if " " in m.sender else m.sender
+
+
+def _sender_name(m: Message) -> str:
+    if m.sender_role or m.kind == "system":
+        return "" if m.kind == "system" else m.sender
+    return m.sender.split(" ", 1)[1] if " " in m.sender else ""
+
+
+def _as_role(m: Message, member: Member | None) -> str:
+    if member is None:
+        return ""
+    if m.sender_member_id == member.id and m.recipient_id != member.id:
+        return "發送者"
+    if m.as_role:
+        return m.as_role
+    if m.recipient_id is None:
+        return "駕駛" if m.audience == "drivers" else ROLE_LABEL.get(member.role, "成員")
+    return "個人" if m.kind == "direct" else ""
 
 
 @router.get("")
 def inbox(request: Request, db: Session = Depends(get_db)):
     is_admin, member = _who(request, db)
-    rows = list(db.scalars(_visible(member, is_admin).order_by(Message.at.desc(), Message.id.desc()).limit(300)))
+    rows = list(db.scalars(_visible(db, member, is_admin).order_by(Message.at.desc(), Message.id.desc()).limit(300)))
     read = set()
     if member:
         read = set(db.scalars(select(MessageRead.message_id).where(MessageRead.member_id == member.id)))
@@ -58,19 +116,29 @@ def inbox(request: Request, db: Session = Depends(get_db)):
     out = []
     for m in rows:
         mine = member is not None and m.sender_member_id == member.id
+        if m.recipient_id is not None:
+            to = names.get(m.recipient_id, "（已刪除的成員）")
+        else:
+            to = "所有駕駛" if m.audience == "drivers" else "所有人"
         out.append({
             "id": m.id,
             "at": (m.at if m.at.tzinfo else m.at.replace(tzinfo=timezone.utc)).isoformat(),
-            "kind": m.kind, "sender": m.sender, "body": m.body,
-            "to": "所有人" if m.recipient_id is None else names.get(m.recipient_id, "（已刪除的成員）"),
+            "kind": m.kind, "body": m.body,
+            "sender": m.sender, "sender_name": _sender_name(m), "sender_role": _sender_role(m),
+            "as_role": _as_role(m, member),
+            "category": _category(m),
+            "to": to,
             "sent_by_me": mine,
             "unread": bool(member) and not mine and m.id not in read,
         })
-    can_send = _can_send(is_admin, member)
+    rights = _send_rights(is_admin, member)
+    can_send = any(rights.values())
     return {
         "can_send": can_send,
+        "rights": rights,
+        "categories": CATEGORY_LABEL,
         "messages": out,
-        "members": [{"id": i, "name": n} for i, n in sorted(names.items(), key=lambda x: x[1])] if can_send else [],
+        "members": [{"id": i, "name": n} for i, n in sorted(names.items(), key=lambda x: x[1])] if rights["one"] else [],
     }
 
 
@@ -80,8 +148,8 @@ def unread_count(request: Request, db: Session = Depends(get_db)):
     if member is None:
         return {"count": 0}
     read = set(db.scalars(select(MessageRead.message_id).where(MessageRead.member_id == member.id)))
-    ids = db.scalars(_visible(member, False).where(or_(Message.sender_member_id.is_(None),
-                                                        Message.sender_member_id != member.id)))
+    ids = db.scalars(_visible(db, member, False).where(or_(Message.sender_member_id.is_(None),
+                                                            Message.sender_member_id != member.id)))
     return {"count": sum(1 for m in ids if m.id not in read)}
 
 
@@ -92,7 +160,7 @@ def mark_read(request: Request, db: Session = Depends(get_db)):
     if member is None:
         return {"ok": True}
     read = set(db.scalars(select(MessageRead.message_id).where(MessageRead.member_id == member.id)))
-    for m in db.scalars(_visible(member, False)):
+    for m in db.scalars(_visible(db, member, False)):
         if m.id not in read:
             db.add(MessageRead(message_id=m.id, member_id=member.id))
     try:
@@ -109,7 +177,7 @@ def mark_one_read(message_id: int, request: Request, db: Session = Depends(get_d
     is_admin, member = _who(request, db)
     if member is None:
         return {"ok": True}
-    visible = db.scalar(_visible(member, False).where(Message.id == message_id))
+    visible = db.scalar(_visible(db, member, False).where(Message.id == message_id))
     if visible is None:
         raise HTTPException(status_code=404, detail="找不到訊息 / Message not found")
     if db.scalar(select(MessageRead).where(MessageRead.message_id == message_id,
@@ -126,17 +194,25 @@ def mark_one_read(message_id: int, request: Request, db: Session = Depends(get_d
 def send_message(body: MessageIn, request: Request, db: Session = Depends(get_db)):
     check_csrf(request)
     is_admin, member = _who(request, db)
-    if not _can_send(is_admin, member):
-        raise HTTPException(status_code=403, detail="只有管理員、檢視者、教練可以發訊息 / Not allowed to send messages")
+    rights = _send_rights(is_admin, member)
+    target = "one" if body.recipient_id is not None else body.audience
+    if not rights[target]:
+        detail = {"all": "只有社長、副社長與管理員可以發給所有人 / Only officers can message everyone",
+                  "drivers": "只有社長、副社長、交通負責人與管理員可以發給所有駕駛 / Not allowed",
+                  "one": "你沒有發訊息的權限 / Not allowed to send messages"}[target]
+        raise HTTPException(status_code=403, detail=detail)
     if body.recipient_id is not None and db.get(Member, body.recipient_id) is None:
         raise HTTPException(status_code=404, detail="找不到收件人 / Recipient not found")
-    if member and not is_admin:
-        role = position_label(member) or "教練"
-        sender = f"{role} {member.name}"
+    if is_admin:
+        sender, role = "管理員", "管理員"
     else:
-        sender = "管理員"
-    nt.send(db, body.recipient_id, body.body, sender=sender,
+        sender, role = member.name, position_label(member) or ROLE_LABEL.get(member.role, "成員")
+    if target == "drivers" and not is_admin and "transport" in perms_of(member) and "officer" not in perms_of(member):
+        role = "交通負責人"
+    nt.send(db, body.recipient_id, body.body, sender=sender, sender_role=role,
             kind="broadcast" if body.recipient_id is None else "direct",
-            sender_member_id=member.id if member and not is_admin else None)
+            sender_member_id=member.id if member and not is_admin else None,
+            category={"all": "announce", "drivers": "drivers", "one": "direct"}[target],
+            audience=body.audience if body.recipient_id is None else "all")
     db.commit()
     return {"ok": True, "at": datetime.now(timezone.utc).isoformat()}

@@ -5,6 +5,8 @@
 代任何人修改交通方式、管理小巴費付款、查看所有汽車費。
 所有權限都在後端檢查。
 """
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
@@ -14,9 +16,9 @@ from . import history as hs
 from . import notify as nt
 from . import services as sv
 from . import transport as tp
-from .db import (LEGS, Car, CarLeg, CarMeet, CompetitionDate, Member, MinibusDay,
+from .db import (LEGS, Car, CarLeg, CarMeet, CompetitionDate, DriverApplication, Member, MinibusDay,
                  MinibusLeg, TransportChoice, get_db)
-from .schemas import (BusPaidUpdate, CarCreate, CarUpdate, ManagedChoice, MeetIn, MeetNotifyIn, MyCarUpdate,
+from .schemas import (BusPaidUpdate, CarCreate, CarUpdate, DriverApply, ManagedChoice, MeetIn, MeetNotifyIn, MyCarUpdate,
                       MinibusUpdate, TransportChoiceIn, TransportSettings)
 from .security import current_member, current_transport_fee_viewer, current_transport_manager, perms_of
 
@@ -157,6 +159,7 @@ def build_view(db: Session, member: Member) -> dict:
         "locked": s.transport_locked,
         "labels": tp.leg_labels(s.origin_name),
         "my_car": {"id": my_car.id, "seats": my_car.seats} if my_car else None,
+        "application": _application_of(db, member.id) if not my_car else None,
         "meet_legs": list(tp.MEET_LEGS),
         "fares": {"long": s.fare_long, "short": s.fare_short},
         "dates": days,
@@ -196,11 +199,11 @@ def log_choice(db: Session, member_id: int, date_id: int, leg: str, before: str,
     if before_kind == "car" and (after_kind != "car" or after_car != before_car):
         d = nt.driver_of(db, before_car)
         if d:
-            nt.send(db, d, f"【搭車變更】{member.name} 不再搭你的車：{where}（改為 {after_text}）。")
+            nt.send(db, d, f"【搭車變更】{member.name} 不再搭你的車：{where}（改為 {after_text}）。", as_role="駕駛")
     if after_kind == "car" and (before_kind != "car" or before_car != after_car):
         d = nt.driver_of(db, after_car)
         if d:
-            nt.send(db, d, f"【搭車】{member.name} 選擇搭你的車：{where}。")
+            nt.send(db, d, f"【搭車】{member.name} 選擇搭你的車：{where}。", as_role="駕駛")
     if before_kind == "drive" and after_kind != "drive":
         notify_driver_off(db, member, date_id, leg, before_car, after_text)
     if (before_kind == "minibus") != (after_kind == "minibus"):
@@ -220,7 +223,7 @@ def notify_driver_off(db: Session, driver: Member, date_id: int, leg: str, car_i
     nt.to_managers(db, "transport", f"【駕駛變更】{driver.name} 在 {where} 不開車了（改為 {after_text}），請確認這台車的乘客安排。")
     for pid in car_passengers(db, car_id, date_id, leg) if car_id else []:
         nt.send(db, pid, f"【交通】你在 {where} 搭的 {driver.name} 的車，駕駛已改為不開車，請注意後續安排。 "
-                         f"The driver for {where} is no longer driving. Please check your transport.")
+                         f"The driver for {where} is no longer driving. Please check your transport.", as_role="乘客")
 
 
 def set_car_legs(db: Session, car: Car, wanted: set, actor: str):
@@ -350,6 +353,47 @@ def update_my_car(body: MyCarUpdate, member: Member = Depends(current_member), d
     return {"ok": True}
 
 
+def _application_of(db: Session, member_id: int):
+    a = db.scalar(select(DriverApplication).where(DriverApplication.member_id == member_id))
+    return {"status": a.status, "seats": a.seats, "note": a.note} if a else None
+
+
+@router.post("/driver-apply")
+def apply_driver(body: DriverApply, member: Member = Depends(current_member), db: Session = Depends(get_db)):
+    """成員申請當駕駛：通知交通負責人（與社長、副社長），核准後才會成為駕駛。"""
+    if sv.settings(db).transport_locked:
+        raise HTTPException(status_code=409, detail="交通已安排完畢，請直接聯絡交通負責人 / Transport is arranged")
+    if db.scalar(select(Car).where(Car.driver_id == member.id)) is not None:
+        raise HTTPException(status_code=409, detail="你已經是駕駛 / You are already a driver")
+    a = db.scalar(select(DriverApplication).where(DriverApplication.member_id == member.id))
+    if a is not None and a.status == "pending":
+        raise HTTPException(status_code=409, detail="你的申請正在審核中 / Your application is pending")
+    if a is None:
+        a = DriverApplication(member_id=member.id, seats=body.seats)
+        db.add(a)
+    a.seats, a.note, a.status, a.at = body.seats, body.note, "pending", datetime.now(timezone.utc)
+    note = f"，備註：{body.note}" if body.note else ""
+    nt.to_managers(db, "transport", f"【開車申請】{member.name} 申請當駕駛（可載 {body.seats} 人{note}），"
+                                    f"請到「交通管理 → 設定與車輛」核准。")
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="你的申請正在審核中 / Your application is pending")
+    return {"ok": True}
+
+
+@router.delete("/driver-apply")
+def withdraw_driver_application(member: Member = Depends(current_member), db: Session = Depends(get_db)):
+    a = db.scalar(select(DriverApplication).where(DriverApplication.member_id == member.id))
+    if a is None or a.status != "pending":
+        raise HTTPException(status_code=404, detail="沒有審核中的申請 / No pending application")
+    db.delete(a)
+    nt.to_managers(db, "transport", f"【開車申請】{member.name} 撤回了開車申請。")
+    db.commit()
+    return {"ok": True}
+
+
 @router.put("/my-car/meet")
 def set_meet(body: MeetIn, member: Member = Depends(current_member), db: Session = Depends(get_db)):
     """駕駛設定某天某一段的集合時間與地點。"""
@@ -366,7 +410,7 @@ def set_meet(body: MeetIn, member: Member = Depends(current_member), db: Session
     if m is None:
         m = CarMeet(car_id=car.id, date_id=body.date_id, leg=body.leg)
         db.add(m)
-    m.time, m.place = body.time, body.place
+    m.time, m.place, m.map_url = body.time, body.place, body.map_url
     db.commit()
     return {"ok": True}
 
@@ -379,7 +423,7 @@ def notify_meet(body: MeetNotifyIn, member: Member = Depends(current_member), db
         raise HTTPException(status_code=403, detail="你不是駕駛 / You are not a driver")
     m = db.scalar(select(CarMeet).where(CarMeet.car_id == car.id, CarMeet.date_id == body.date_id,
                                         CarMeet.leg == body.leg))
-    if m is None or not (m.time or m.place):
+    if m is None or not (m.time or m.place or m.map_url):
         raise HTTPException(status_code=422, detail="請先設定集合時間或地點 / Set a time or place first")
     pax = car_passengers(db, car.id, body.date_id, body.leg)
     if not pax:
@@ -387,9 +431,11 @@ def notify_meet(body: MeetNotifyIn, member: Member = Depends(current_member), db
     label = tp.leg_labels(sv.settings(db).origin_name)[body.leg]["zh"]
     text = (f"【集合】{nt.day_text(db, body.date_id)} {label}，搭 {member.name} 的車："
             f"{m.time or '時間未定'} 在 {m.place or '地點未定'} 集合。 "
-            f"Meet at {m.place or 'TBD'} at {m.time or 'TBD'}.")
+            f"Meet at {m.place or 'TBD'} at {m.time or 'TBD'}."
+            + (f"\n導航 Map：{m.map_url}" if m.map_url else ""))
     for pid in pax:
-        nt.send(db, pid, text, sender=f"駕駛 {member.name}", kind="direct", sender_member_id=member.id)
+        nt.send(db, pid, text, sender=member.name, kind="direct", sender_member_id=member.id,
+                sender_role="駕駛", as_role="乘客", category="meet")
     db.commit()
     return {"sent": len(pax)}
 
@@ -445,6 +491,10 @@ def overview(db: Session = Depends(get_db)):
                      "can_pay_bus": "transport" in perms_of(m)} for m in members],
         "dates": dates,
         "cars": cars,
+        "applications": [{"id": a.id, "member_id": a.member_id, "name": names.get(a.member_id, "?"), "seats": a.seats,
+                          "note": a.note, "at": a.at.isoformat() if a.at else ""}
+                         for a in db.scalars(select(DriverApplication).where(DriverApplication.status == "pending")
+                                             .order_by(DriverApplication.id))],
         "board": arrangement_board(db, choices, req, names),
         "meet_legs": list(tp.MEET_LEGS),
         **fee_data(db, choices, names, members),
@@ -586,11 +636,41 @@ def add_car(body: CarCreate, db: Session = Depends(get_db)):
     if db.get(Member, body.driver_id) is None:
         raise HTTPException(status_code=404, detail="找不到成員")
     db.add(Car(driver_id=body.driver_id, seats=body.seats))
+    # 負責人直接新增的駕駛，原本的申請一併結案
+    db.execute(delete(DriverApplication).where(DriverApplication.member_id == body.driver_id))
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="這位成員已經設定為駕駛")
+    return {"ok": True}
+
+
+@manage.post("/applications/{app_id}/approve")
+def approve_application(app_id: int, db: Session = Depends(get_db)):
+    """核准開車申請：建立車輛（可載人數用申請時填的），申請人收到通知；路段之後由駕駛或負責人設定。"""
+    a = db.get(DriverApplication, app_id)
+    if a is None or a.status != "pending":
+        raise HTTPException(status_code=404, detail="找不到待審核的申請")
+    if db.scalar(select(Car).where(Car.driver_id == a.member_id)) is None:
+        db.add(Car(driver_id=a.member_id, seats=a.seats))
+    db.delete(a)
+    nt.send(db, a.member_id, "【開車申請】你的開車申請已核准！請到側邊欄「我的開車行程」勾選可以載人的日期與路段。 "
+                             "Your driver application was approved. Set your legs on the “My driving” page.",
+            as_role="申請人", category="transport")
+    db.commit()
+    return {"ok": True}
+
+
+@manage.post("/applications/{app_id}/reject")
+def reject_application(app_id: int, db: Session = Depends(get_db)):
+    a = db.get(DriverApplication, app_id)
+    if a is None or a.status != "pending":
+        raise HTTPException(status_code=404, detail="找不到待審核的申請")
+    a.status = "rejected"
+    nt.send(db, a.member_id, "【開車申請】你的開車申請沒有被核准，如有疑問請聯絡交通負責人。 "
+                             "Your driver application was not approved.", as_role="申請人", category="transport")
+    db.commit()
     return {"ok": True}
 
 
@@ -610,7 +690,7 @@ def update_car(car_id: int, body: CarUpdate, request: Request, db: Session = Dep
             TransportChoice.kind == "car").order_by(TransportChoice.id)))
         for extra in rows[car.seats:]:
             label = tp.leg_labels(sv.settings(db).origin_name)[leg]["zh"]
-            nt.send(db, extra.member_id, f"【交通】{nt.day_text(db, did)} {label} 的車位減少，你已被移出，請重新選擇。 "
+            nt.send(db, extra.member_id, as_role="乘客", body= f"【交通】{nt.day_text(db, did)} {label} 的車位減少，你已被移出，請重新選擇。 "
                                          "A car's seats were reduced and you were removed. Please choose again.")
             db.delete(extra)
     db.commit()

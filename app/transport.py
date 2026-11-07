@@ -138,11 +138,12 @@ def prune(db: Session):
             driver = nt.driver_of(db, c.car_id)
             if driver and driver != c.member_id:
                 reason = "車輛路段取消" if still_needed else "出席變更"
-                nt.send(db, driver, f"【搭車變更】{names.get(c.member_id, '?')} 在 {where} 不再搭你的車（{reason}）。")
+                nt.send(db, driver, f"【搭車變更】{names.get(c.member_id, '?')} 在 {where} 不再搭你的車（{reason}）。", as_role="駕駛")
         # 這段還需要交通、卻因為車輛或小巴取消而失效：提醒乘客重新選擇
         if still_needed and c.kind in ("car", "minibus"):
             nt.send(db, c.member_id, f"【交通】你在 {where} 原本的交通方式已取消，請到交通頁重新選擇。 "
-                                     f"Your transport for {where} was cancelled. Please choose again.")
+                                     f"Your transport for {where} was cancelled. Please choose again.",
+                    as_role="乘客" if c.kind == "car" else "小巴乘客")
     db.execute(delete(TransportChoice).where(TransportChoice.id.in_([c.id for c in stale])))
 
 
@@ -231,4 +232,5 @@ def meets_of(db: Session, car_id: int | None = None) -> dict[tuple, dict]:
     q = select(CarMeet)
     if car_id is not None:
         q = q.where(CarMeet.car_id == car_id)
-    return {(m.car_id, m.date_id, m.leg): {"time": m.time, "place": m.place} for m in db.scalars(q)}
+    return {(m.car_id, m.date_id, m.leg): {"time": m.time, "place": m.place, "map_url": m.map_url}
+            for m in db.scalars(q)}

@@ -5,7 +5,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from .db import (AppSettings, Assignment, Attendance, CompetitionDate, Member,
-                 Room, RoomType)
+                 Room, RoomPlaceholder, RoomType)
 
 
 def settings(db: Session) -> AppSettings:
@@ -29,6 +29,7 @@ def normalize_after_date_change(db: Session):
     if not non_lodging:
         return
     db.execute(delete(Assignment).where(Assignment.date_id.in_(non_lodging)))
+    db.execute(delete(RoomPlaceholder).where(RoomPlaceholder.date_id.in_(non_lodging)))
     db.execute(delete(Room).where(Room.date_id.in_(non_lodging)))
     # 原本「只住宿、不去比賽」的人：那天既不住也不比，改為沒去
     db.execute(update(Attendance).where(Attendance.date_id.in_(non_lodging),
@@ -60,6 +61,11 @@ def rooms_with_occupants(db: Session, date_id: int) -> list[dict]:
     occ: dict[int, list] = {}
     for aid, rid, mid, name in rows:
         occ.setdefault(rid, []).append({"assignment_id": aid, "member_id": mid, "name": name})
+    # 假人：占一個床位、一起分攤房價，但不是成員
+    names = dict(db.execute(select(Member.id, Member.name)).all())
+    for p in db.scalars(select(RoomPlaceholder).where(RoomPlaceholder.date_id == date_id).order_by(RoomPlaceholder.id)):
+        occ.setdefault(p.room_id, []).append({"placeholder_id": p.id, "member_id": None, "name": p.label,
+                                              "placeholder": True, "payer": names.get(p.payer_id)})
     out = []
     for r in rooms:
         t = types[r.room_type_id]
@@ -120,11 +126,24 @@ def share_of(price: int, people: int) -> int:
     return (price * 2 + people) // (people * 2)
 
 
+def room_used(db: Session, room_id: int) -> int:
+    """房間已用的床位：成員加假人。"""
+    return (db.scalar(select(func.count()).select_from(Assignment).where(Assignment.room_id == room_id))
+            + db.scalar(select(func.count()).select_from(RoomPlaceholder).where(RoomPlaceholder.room_id == room_id)))
+
+
+def occupant_counts(db: Session) -> dict[int, int]:
+    counts = dict(db.execute(select(Assignment.room_id, func.count()).group_by(Assignment.room_id)).all())
+    for rid, n in db.execute(select(RoomPlaceholder.room_id, func.count()).group_by(RoomPlaceholder.room_id)).all():
+        counts[rid] = counts.get(rid, 0) + n
+    return counts
+
+
 def member_costs(db: Session) -> dict[int, dict]:
-    """每個人每晚的分攤金額與總額。分攤依「實際入住人數」計算。"""
+    """每個人每晚的分攤金額與總額。分攤依「實際入住人數（含假人）」計算。
+    假人如果有指定由誰付，那個床位的費用也算在那個人身上。"""
     days = {d.id: d.day.isoformat() for d in dates(db)}
-    counts = dict(db.execute(select(Assignment.room_id, func.count())
-                             .group_by(Assignment.room_id)).all())
+    counts = occupant_counts(db)
     rows = db.execute(
         select(Assignment.member_id, Assignment.date_id, Room.id, Room.label, RoomType.price)
         .join(Room, Room.id == Assignment.room_id)
@@ -136,20 +155,53 @@ def member_costs(db: Session) -> dict[int, dict]:
         entry = out.setdefault(mid, {"total": 0, "nights": []})
         entry["nights"].append({"day": days.get(did, ""), "room": label, "share": share})
         entry["total"] += share
+    ph = db.execute(
+        select(RoomPlaceholder.payer_id, RoomPlaceholder.date_id, RoomPlaceholder.label, Room.id, Room.label, RoomType.price)
+        .join(Room, Room.id == RoomPlaceholder.room_id)
+        .join(RoomType, RoomType.id == Room.room_type_id)
+        .where(RoomPlaceholder.payer_id.is_not(None))
+    ).all()
+    for pid, did, plabel, rid, label, price in ph:
+        share = share_of(price, counts.get(rid, 1))
+        entry = out.setdefault(pid, {"total": 0, "nights": []})
+        entry["nights"].append({"day": days.get(did, ""), "room": f"{label}（{plabel}）", "share": share})
+        entry["total"] += share
     for entry in out.values():
         entry["nights"].sort(key=lambda n: n["day"])
     return out
 
 
+def hotel_total(db: Session) -> int:
+    """住宿費總額：所有已訂房間的房價加總（空房也要付）。"""
+    return int(db.scalar(select(func.coalesce(func.sum(RoomType.price), 0))
+                         .select_from(Room).join(RoomType, RoomType.id == Room.room_type_id)) or 0)
+
+
 def payment_rows(db: Session) -> list[dict]:
+    """每個人的應付住宿費。代墊人那一列不依房間計算，而是「住宿費總額 − 已從其他人收到的錢」。"""
     costs = member_costs(db)
+    payer_id = settings(db).lodging_payer_id
     rows = []
     for m in db.scalars(select(Member).where(Member.role != "helper").order_by(Member.name)):
         c = costs.get(m.id, {"total": 0, "nights": []})
         rows.append({"member_id": m.id, "name": m.name, "total": c["total"], "nights": c["nights"],
-                     "paid": m.paid, "paid_amount": m.paid_amount,
+                     "paid": m.paid, "paid_amount": m.paid_amount, "is_payer": m.id == payer_id,
                      "changed": m.paid and m.paid_amount != c["total"]})
     return rows
+
+
+def payer_summary(db: Session, rows: list[dict] | None = None) -> dict | None:
+    payer_id = settings(db).lodging_payer_id
+    rows = rows if rows is not None else payment_rows(db)
+    payer = next((r for r in rows if r["member_id"] == payer_id), None)
+    if payer is None:
+        return None
+    others = [r for r in rows if r["member_id"] != payer_id]
+    total = hotel_total(db)
+    received = sum(r["paid_amount"] for r in others if r["paid"])
+    return {"member_id": payer_id, "name": payer["name"], "hotel_total": total, "received": received,
+            "outstanding": sum(r["total"] for r in others if not (r["paid"] and not r["changed"])),
+            "own_share": payer["total"], "net": total - received}
 
 
 def assigned_names(db: Session, date_id: int) -> list[str]:

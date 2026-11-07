@@ -31,6 +31,8 @@ class AppSettings(Base):
     hotel_name: Mapped[str] = mapped_column(String(100), default="")
     hotel_address: Mapped[str] = mapped_column(String(200), default="")
     hotel_phone: Mapped[str] = mapped_column(String(30), default="")
+    hotel_map_url: Mapped[str] = mapped_column(String(300), default="")  # Google 地圖連結（導航用）
+    lodging_payer_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 住宿費代墊人
     # 交通：出發地名稱（第一天出發、最後一天返回的地方）、是否鎖定、小巴代墊人
     origin_name: Mapped[str] = mapped_column(String(30), default="學校")
     transport_locked: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -152,6 +154,28 @@ class Car(Base):
     fare: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class DriverApplication(Base):
+    """成員申請當駕駛：交通負責人核准後才建立車輛。status：pending 審核中、rejected 未核准。"""
+    __tablename__ = "driver_applications"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    member_id: Mapped[int] = mapped_column(Integer, unique=True)
+    seats: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(String(100), default="")
+    status: Mapped[str] = mapped_column(String(10), default="pending")
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class RoomPlaceholder(Base):
+    """假人：占住房間某個床位，讓其他人分攤的金額不變（例如有人臨時不去但仍付了錢）。
+    payer_id：這個床位的費用算在誰身上（可以空白，空白時由代墊人吸收）。"""
+    __tablename__ = "room_placeholders"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    room_id: Mapped[int] = mapped_column(Integer)
+    date_id: Mapped[int] = mapped_column(Integer)
+    label: Mapped[str] = mapped_column(String(30), default="假人")
+    payer_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 class CarLeg(Base):
     """這台車在哪天的哪一段可以搭。"""
     __tablename__ = "car_legs"
@@ -172,6 +196,7 @@ class CarMeet(Base):
     leg: Mapped[str] = mapped_column(String(20))
     time: Mapped[str] = mapped_column(String(5), default="")     # HH:MM
     place: Mapped[str] = mapped_column(String(80), default="")
+    map_url: Mapped[str] = mapped_column(String(300), default="")  # 集合地點的 Google 地圖連結
 
 
 class MatchInfo(Base):
@@ -226,6 +251,11 @@ class Message(Base):
     sender_member_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     recipient_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     body: Mapped[str] = mapped_column(String(1000))
+    # 版本 15：發送人身分（系統、管理員、社長、駕駛…）、收件人是以什麼身分收到、分類、對象
+    sender_role: Mapped[str] = mapped_column(String(20), default="")
+    as_role: Mapped[str] = mapped_column(String(30), default="")
+    category: Mapped[str] = mapped_column(String(16), default="")
+    audience: Mapped[str] = mapped_column(String(10), default="all")  # recipient 為空時：all 所有人、drivers 所有駕駛
 
 
 class MessageRead(Base):
@@ -289,6 +319,15 @@ _ADDED_COLUMNS = {
         "viewers_migrated": "BOOLEAN NOT NULL DEFAULT FALSE",
         "fare_long": "INTEGER NOT NULL DEFAULT 0",
         "fare_short": "INTEGER NOT NULL DEFAULT 0",
+        "hotel_map_url": "VARCHAR(300) NOT NULL DEFAULT ''",
+        "lodging_payer_id": "INTEGER",
+    },
+    "car_meets": {"map_url": "VARCHAR(300) NOT NULL DEFAULT ''"},
+    "messages": {
+        "sender_role": "VARCHAR(20) NOT NULL DEFAULT ''",
+        "as_role": "VARCHAR(30) NOT NULL DEFAULT ''",
+        "category": "VARCHAR(16) NOT NULL DEFAULT ''",
+        "audience": "VARCHAR(10) NOT NULL DEFAULT 'all'",
     },
     "attendance": {"plays": "BOOLEAN NOT NULL DEFAULT TRUE"},
     "room_types": {"price": "INTEGER NOT NULL DEFAULT 0"},

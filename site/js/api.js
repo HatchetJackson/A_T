@@ -202,3 +202,9 @@ function collapsible(zh, en, content, className) {
     return el("details", { className: "fold " + (className || "") }, [
         el("summary", null, [zh, en ? el("span", { className: "en-inline", text: en }) : null]), content]);
 }
+
+/* Google 地圖連結：只接受 https:// 開頭（後端也會檢查網域），用新分頁開啟、不帶 referrer。 */
+function mapLink(url, text) {
+    if (typeof url !== "string" || !url.startsWith("https://")) return null;
+    return el("a", { className: "map-link", href: url, target: "_blank", rel: "noopener noreferrer", text: text || "📍 Google 地圖導航 Map" });
+}

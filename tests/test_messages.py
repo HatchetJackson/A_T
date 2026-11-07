@@ -15,7 +15,9 @@ def test_messages_and_auto_notifications(admin):
     # 球員、領隊不能發；教練、檢視者、管理員可以
     assert cs["M_Player"].post("/api/messages", json={"body": "hi"}).status_code == 403
     assert cs["M_Leader"].post("/api/messages", json={"body": "hi"}).status_code == 403
-    assert cs["M_Coach"].post("/api/messages", json={"body": "明天 7:00 集合\n帶水"}).status_code == 200
+    # 版本 15：發給所有人只限社長、副社長與管理員；教練、負責人可以發給個人
+    assert cs["M_Coach"].post("/api/messages", json={"body": "x"}).status_code == 403
+    assert cs["M_Coach"].post("/api/messages", json={"recipient_id": ids["M_Other"], "body": "明天 7:00 集合\n帶水"}).status_code == 200
     assert cs["M_Viewer"].post("/api/messages", json={"recipient_id": ids["M_Player"], "body": "請補繳住宿費"}).status_code == 200
     assert admin.post("/api/messages", json={"body": "   "}).status_code == 422
     assert admin.post("/api/messages", json={"recipient_id": 999999, "body": "x"}).status_code == 404
@@ -27,8 +29,9 @@ def test_messages_and_auto_notifications(admin):
     o = cs["M_Other"].get("/api/messages").json()["messages"]
     assert any(m["body"] == "請補繳住宿費" and m["kind"] == "direct" for m in p)
     assert not any(m["body"] == "請補繳住宿費" for m in o)
-    assert any(m["body"] == "明天 7:00 集合\n帶水" and m["sender"] == "教練 M_Coach" for m in o)
-    assert cs["M_Player"].get("/api/messages/unread").json()["count"] >= 2
+    assert any(m["body"] == "明天 7:00 集合\n帶水" and m["sender_role"] == "教練" and m["sender_name"] == "M_Coach"
+               and m["as_role"] == "個人" and m["category"] == "direct" for m in o)
+    assert cs["M_Player"].get("/api/messages/unread").json()["count"] >= 1
     assert cs["M_Player"].post("/api/messages/read").status_code == 200
     assert cs["M_Player"].get("/api/messages/unread").json()["count"] == 0
     # 自己發的不算未讀，但看得到

@@ -13,12 +13,23 @@ async function loadPayments(container) {
 }
 
 function renderPayments(container, data) {
-    const unpaid = data.rows.filter((r) => r.total > 0 && !r.paid).length;
+    const unpaid = data.rows.filter((r) => r.total > 0 && !r.paid && !r.is_payer).length;
     const summary = el("div", { className: "pay-summary" }, [
+        el("div", null, [bi("住宿費總額", "Hotel total", "pay-k"), el("strong", { text: money(data.hotel_total) })]),
         el("div", null, [bi("應收總額", "Total due", "pay-k"), el("strong", { text: money(data.grand_total) })]),
         el("div", null, [bi("已收", "Received", "pay-k"), el("strong", { text: money(data.paid_total) })]),
         el("div", null, [bi("未付人數", "Unpaid", "pay-k"), el("strong", { text: String(unpaid) })])
     ]);
+    // 代墊人：實付 = 住宿費總額 − 已從其他人收到的錢（不是依自己住的房間計算）
+    const p = data.payer;
+    const payerBox = p ? el("div", { className: "payer-box" }, [
+        el("p", { className: "payer-title" }, ["代墊人 Payer：", el("strong", { text: p.name })]),
+        el("p", { className: "payer-calc" }, [
+            "住宿費總額 " + money(p.hotel_total) + " − 已收 " + money(p.received) + " = ",
+            el("strong", { text: "代墊人實付 " + money(p.net) })]),
+        el("p", { className: "small muted", text: "還沒收到的錢 Still to collect：" + money(p.outstanding)
+            + "。全部收齊後，代墊人實付會等於總額扣掉其他人的分攤（含沒人住的空房與四捨五入差額）。" })
+    ]) : el("p", { className: "small muted no-print", text: "尚未指定住宿費代墊人（住宿負責人可在住宿管理的「階段與旅館」設定）。" });
 
     const now = new Date();
     const stamp = now.getFullYear() + "/" + (now.getMonth() + 1) + "/" + now.getDate() + " "
@@ -54,6 +65,13 @@ function renderPayments(container, data) {
             const details = r.nights.length ? collapsible(r.nights.length + " 晚", "", list) : el("span", { className: "muted", text: "—" });
 
             const status = el("div", { className: "pay-status" });
+            if (r.is_payer && p) {
+                status.append(el("span", { className: "tag-payer", text: "代墊人 Payer" }));
+                tbody.append(el("tr", { className: "is-payer" }, [el("td", { text: r.name }), el("td", null, [details]),
+                    el("td", { className: "num" }, [el("strong", { text: money(p.net) }),
+                        el("span", { className: "muted small", text: "（實付）" })]), el("td", null, [status])]));
+                continue;
+            }
             if (r.paid) {
                 status.append(el("span", { className: "tag-paid", text: "已付 Paid " + money(r.paid_amount) }));
                 if (r.changed) status.append(el("span", { className: "tag-warn", text: "金額已變動 Amount changed" }));
@@ -100,7 +118,7 @@ function renderPayments(container, data) {
     filter.querySelector("input").addEventListener("change", draw);
     draw();
     container.replaceChildren(printHead, el("div", { className: "pay-tools no-print" }, [filter, pdfBtn]),
-        summary, el("div", { className: "table-wrap" }, [table]));
+        summary, payerBox, el("div", { className: "table-wrap" }, [table]));
 }
 
 /* 只列印付款區塊：瀏覽器的列印視窗選「另存為 PDF」即可下載 */
