@@ -123,14 +123,23 @@ def update_attendance(body: AttendanceUpdate, member: Member = Depends(current_l
     old = {a.date_id: (a.mode, a.plays) for a in db.scalars(select(Attendance).where(Attendance.member_id == member.id))}
     rooms_before = hs.rooms_of(db, member.id)
     notify_viewers = sv.settings(db).phase != "planning"
+    first_time = not old  # 這個人第一次填寫出席
+    first_lines = []
     for did, mode in sent.items():
         o = old.get(did)
         before = hs.attendance_text(o[0] if o else None, o[1] if o else True, did in lodging)
         after = hs.attendance_text(mode, plays[did], did in lodging)
         hs.log(db, member, "attendance", did, before, after, member.name)
-        # 開放選房後，一起訂相關的變動通知檢視者（例如訂房後改成當日返回）
-        if notify_viewers and before != after and ("一起訂" in before or "一起訂" in after):
+        if not notify_viewers:
+            continue
+        if first_time:
+            first_lines.append(f"{nt.day_text(db, did)} {after}")
+        # 開放選房後，在「需要大家一起訂房」（一起訂，含只住宿不比賽）與「不需要」（自己訂、當日返回、沒有去）
+        # 兩組之間移動時通知住宿負責人；同一組內的變動不影響訂房數，不通知
+        elif (o is not None and o[0] == "group") != (mode == "group"):
             nt.to_managers(db, "lodging", f"【出席變更】{member.name}：{nt.day_text(db, did)} {before} → {after}")
+    if first_lines:
+        nt.to_managers(db, "lodging", f"【新填寫】{member.name} 第一次填寫出席：" + "；".join(first_lines))
     db.execute(delete(Attendance).where(Attendance.member_id == member.id))
     for date_id, mode in sent.items():
         db.add(Attendance(member_id=member.id, date_id=date_id, mode=mode, plays=plays[date_id]))

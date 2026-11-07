@@ -115,3 +115,39 @@ def test_match_info_and_single_read(admin):
     assert cs["WN_Player"].get("/api/messages/unread").json()["count"] == before - 1
     other = login(made["WN_Pres"]["id"], made["WN_Pres"]["code"])
     assert other.post(f"/api/messages/{m['id']}/read").status_code == 404  # 別人的私訊
+
+
+def test_lodging_notice_groups(admin):
+    """開放選房後：一起訂（含只住宿不比賽）與其他選項兩組之間移動、或第一次填寫，都通知住宿負責人。"""
+    admin.post("/api/admin/dates", json={"start": "2029-06-04", "end": "2029-06-05"})
+    mon = next(d["id"] for d in admin.get("/api/admin/overview").json()["dates"] if d["day"] == "2029-06-04")
+    made = {c["name"]: c for c in admin.post("/api/admin/members/bulk", json={"names": ["G_Lodge", "G_New", "G_Old"]}).json()["created"]}
+    cs = {n: login(c["id"], c["code"]) for n, c in made.items()}
+    admin.post(f"/api/admin/members/{made['G_Lodge']['id']}/positions", json={"officer": "", "lodging_manager": True})
+
+    def put(name, mon_mode, plays=True):
+        entries = [{"date_id": d["id"], "mode": mon_mode if d["id"] == mon else ("day_trip" if not d["lodging"] else "absent"),
+                    "plays": plays if d["id"] == mon else True}
+                   for d in cs[name].get("/api/attendance").json()["dates"]]
+        assert cs[name].put("/api/attendance", json={"entries": entries}).status_code == 200
+
+    def notes(name):
+        return [m["body"] for m in cs["G_Lodge"].get("/api/messages").json()["messages"] if name in m["body"]]
+
+    settings = admin.get("/api/admin/overview").json()["settings"]
+    phase = lambda p: admin.put("/api/admin/settings", json={**settings, "phase": p})
+    phase("planning")
+    put("G_Old", "self")  # 規劃中：不通知
+    phase("open")
+    assert notes("G_Old") == []
+    put("G_Old", "day_trip")  # 自己訂 → 當日返回：同一組，不通知
+    assert notes("G_Old") == []
+    put("G_Old", "group", plays=False)  # 當日返回 → 一起訂（只住宿）：跨組，通知
+    assert len(notes("G_Old")) == 1
+    put("G_Old", "group")  # 一起訂（只住宿）→ 一起訂：同一組，不通知
+    assert len(notes("G_Old")) == 1
+    put("G_Old", "absent")  # 一起訂 → 沒有去：跨組，通知
+    assert len(notes("G_Old")) == 2
+    put("G_New", "self")  # 第一次填寫：通知
+    assert any("【新填寫】G_New" in b for b in notes("G_New"))
+    phase(settings["phase"])

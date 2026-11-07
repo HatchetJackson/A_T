@@ -110,7 +110,7 @@ const GUIDES = {
                 ["可勾「只顯示需付款的人」；「下載 PDF」會開啟列印視窗，選「另存為 PDF」。", "Filter people who owe; Download PDF opens print."]] },
             { icon: "🕘", name: ["變更紀錄與通知", "History and alerts"], where: ["側邊欄 → 變更紀錄／通知", "Sidebar"], steps: [
                 ["可看到每個人出席與房間的每次修改；紅底代表從「和大家一起訂」改成其他選項。", "Red rows left team booking."],
-                ["開放選房後，有人在「一起訂」相關選項之間變動時，你會收到通知。", "You are alerted on team-booking changes after rooms open."]] }
+                ["開放選房後，有人在「一起訂（含只住宿）」與「自己訂、當日返回、沒有去」兩組之間改變，或有新成員第一次填寫時，你會收到通知。", "After rooms open, you are alerted when someone joins or leaves team booking, or fills in for the first time."]] }
         ]
     },
     transport: {
