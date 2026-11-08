@@ -1,6 +1,6 @@
 # 比賽住宿與交通登記系統
 
-> 版本 15.1
+> 版本 16.0
 
 社團外出比賽用的住宿統計、分房與交通登記網站。FastAPI 後端 + 原生 HTML/CSS/JS 前端，部署在 Render，資料存在 Neon Postgres。成員頁面為中英雙語。
 
@@ -223,6 +223,14 @@ Google Cloud Console → Google Auth Platform：目標對象選「外部」、�
 
 ### 3. Render（主機）
 推上 **Private** GitHub repo → Render → New → Blueprint（讀取 `render.yaml`）→ 填入 `DATABASE_URL`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`ADMIN_EMAILS`。`SECRET_KEY` 由 Render 自動產生。
+
+## 監測與保持喚醒（UptimeRobot）
+
+Render 免費方案閒置 15 分鐘會休眠。比賽前後大家實際在用的期間，用 UptimeRobot 每 10 分鐘連一次 `https://club-lodging.onrender.com/healthz`，讓服務保持喚醒，網站連不上時也會寄信通知；其他時間在 UptimeRobot 把監測暫停（Pause），讓服務照常休眠。
+
+- `/healthz` 接受 GET 與 HEAD，不連資料庫，所以不會讓 Neon 也一直醒著。
+- 一個服務整個月不休眠約 720–744 小時，在 Render 每月 750 小時的免費額度內；帳號下若有其他免費服務，時數會一起計算。
+- 網站掛掉時先在 Render 按「Manual Deploy → Deploy latest commit」，Logs 出現啟動紀錄即恢復。
 
 ## 已知限制
 

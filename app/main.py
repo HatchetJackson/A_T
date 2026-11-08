@@ -49,8 +49,10 @@ async def security_headers(request: Request, call_next):
     return resp
 
 
-@app.get("/healthz")
+@app.api_route("/healthz", methods=["GET", "HEAD"])
 def healthz():
+    """健康檢查：Render 與 UptimeRobot 用。不連資料庫，避免 Neon 也被一直喚醒而消耗運算時數。
+    同時接受 HEAD（有些監測服務預設用 HEAD，只看狀態碼）。"""
     return {"ok": True}
 
 

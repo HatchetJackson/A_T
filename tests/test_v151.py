@@ -108,3 +108,9 @@ def test_old_message_cleanup(admin):
     before = cs["Q_Read"].get("/api/messages/unread").json()["count"]
     cs["Q_Read"].post("/api/messages/read")
     assert before >= 1 and cs["Q_Read"].get("/api/messages/unread").json()["count"] == 0
+
+
+def test_healthz_head():
+    c = client()
+    assert c.get("/healthz").json() == {"ok": True}
+    assert c.head("/healthz").status_code == 200
