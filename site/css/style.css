@@ -690,3 +690,6 @@ body.is-offline #applyCard { pointer-events: none; opacity: .6; }
 .leg-own { background: #fbe6d6; color: #b4532a; }
 .leg-riders { background: #e3f1e5; color: #2e6b3a; }
 .leg-idle { font-size: .85rem; }
+.leg-warn { border-left: 4px solid #d99a1b; background: var(--warn-soft); border-radius: 8px; padding: 6px 10px; font-size: .85rem; }
+.leg-warn p { margin: 2px 0; }
+.leg-warn[hidden] { display: none; }

@@ -477,43 +477,67 @@ function legEditor(opts) {
     const hints = legHints(labels);
     const box = el("div", { className: "leg-editor" });
     const need = (did, leg) => (demand[did] || demand[String(did)] || {})[leg] || 0;
+    const origin = labels.to_venue.zh.split(" → ")[0];
+    let current = null;  // 目前看的日期
+    let pager = null;
 
+    // 一次顯示一天（和其他頁面一樣用上一天／下一天切換），勾選狀態存在 selected，換頁不會遺失
     function render() {
         box.replaceChildren();
-        for (const d of dates) {
-            const mine = [...DEPART_LEGS, ...RETURN_LEGS].filter((l) => own.has(d.id + "|" + l));
-            const day = el("section", { className: "leg-day" }, [
-                el("div", { className: "leg-day-head" }, [
-                    el("strong", { text: formatDay(d.day) }),
-                    el("span", { className: "muted small", text: mine.length
-                        ? who + "這天的行程：" + mine.map((l) => labels[l].zh).join("、")
-                        : who + "這天沒有需要的路段（沒去比賽）" })])
-            ]);
-            for (const [title, legs] of [["去程 Departure", DEPART_LEGS], ["回程 Return", RETURN_LEGS]]) {
-                const rows = [];
-                const idle = [];
-                for (const leg of legs) {
-                    const key = d.id + "|" + leg;
-                    const n = need(d.id, leg);
-                    const r = riders.get(key) || 0;
-                    const row = legRow(d, leg, key, n, r);
-                    (n > 0 || selected.has(key) || r > 0 ? rows : idle).push(row);
-                }
-                const group = el("div", { className: "leg-group" }, [el("p", { className: "leg-group-title", text: title }), ...rows]);
-                if (!rows.length) group.append(el("p", { className: "muted small", text: "這天沒有人需要" + title.split(" ")[0] }));
-                if (idle.length) {
-                    group.append(collapsible("其他 " + idle.length + " 段（沒有人需要）", "", el("div", null, idle), "leg-idle"));
-                }
-                day.append(group);
+        if (!dates.length) { box.append(el("p", { className: "muted small", text: "還沒有比賽日期。" })); return; }
+        pager = dayPager(dates, renderDay, {
+            key: null, current, onChange: (d) => { current = d.id; },
+            label: (d) => {
+                const n = [...DEPART_LEGS, ...RETURN_LEGS].filter((l) => selected.has(d.id + "|" + l)).length;
+                return (n ? "勾 " + n + " 段" : "未勾") + (dayWarnings(d).length ? " ⚠" : "");
             }
-            box.append(day);
-        }
+        });
+        box.append(pager);
     }
 
-    function legRow(d, leg, key, n, r) {
+    function renderDay(d) {
+        const mine = [...DEPART_LEGS, ...RETURN_LEGS].filter((l) => own.has(d.id + "|" + l));
+        const day = el("section", { className: "leg-day" }, [
+            el("div", { className: "leg-day-head" }, [
+                el("strong", { text: formatDay(d.day) }),
+                el("span", { className: "muted small", text: mine.length
+                    ? who + "這天的行程：" + mine.map((l) => labels[l].zh).join("、")
+                    : who + "這天沒有需要的路段（沒去比賽）" })])
+        ]);
+        const warnBox = el("div", { className: "leg-warn", hidden: true });
+        const refreshWarn = () => {
+            const w = dayWarnings(d);
+            warnBox.hidden = !w.length;
+            warnBox.replaceChildren(...w.map((t) => el("p", { text: "⚠ " + t })));
+            pager?.refreshLabels();
+        };
+        for (const [title, legs] of [["去程 Departure", DEPART_LEGS], ["回程 Return", RETURN_LEGS]]) {
+            const rows = [];
+            const idle = [];
+            for (const leg of legs) {
+                const key = d.id + "|" + leg;
+                const n = need(d.id, leg);
+                const r = riders.get(key) || 0;
+                const row = legRow(d, leg, key, n, r, refreshWarn);
+                (n > 0 || selected.has(key) || r > 0 ? rows : idle).push(row);
+            }
+            const group = el("div", { className: "leg-group" }, [el("p", { className: "leg-group-title", text: title }), ...rows]);
+            if (!rows.length) group.append(el("p", { className: "muted small", text: "這天沒有人需要" + title.split(" ")[0] }));
+            if (idle.length) group.append(collapsible("其他 " + idle.length + " 段（沒有人需要）", "", el("div", null, idle), "leg-idle"));
+            day.append(group);
+        }
+        day.append(warnBox);
+        refreshWarn();
+        return day;
+    }
+
+    function legRow(d, leg, key, n, r, onToggle) {
         const cb = el("input", { type: "checkbox", checked: selected.has(key), disabled: locked || r > 0,
             "aria-label": formatDay(d.day) + " " + labels[leg].zh });
-        cb.addEventListener("change", () => { if (cb.checked) selected.add(key); else selected.delete(key); });
+        cb.addEventListener("change", () => {
+            if (cb.checked) selected.add(key); else selected.delete(key);
+            onToggle();
+        });
         return el("label", { className: "leg-row" + (n === 0 ? " is-idle" : "") + (own.has(key) ? " is-own" : "") }, [
             cb,
             el("span", { className: "leg-text" }, [
@@ -526,6 +550,29 @@ function legEditor(opts) {
         ]);
     }
 
+    // 可能誤勾的情況（只提醒，不禁止）
+    function dayWarnings(d) {
+        const out = [];
+        const on = (l) => selected.has(d.id + "|" + l);
+        if (on("to_venue") && on("origin_to_lodging")) {
+            out.push("同時勾了兩段都從" + origin + "出發的路段（去比賽場地、去住宿處），通常只會走其中一段。");
+        }
+        for (const legs of [DEPART_LEGS, RETURN_LEGS]) {
+            const ownLeg = legs.find((l) => own.has(d.id + "|" + l));
+            for (const l of legs) {
+                if (ownLeg && on(l) && l !== ownLeg) {
+                    out.push("「" + labels[l].zh + "」跟" + who + "自己當天的「" + labels[ownLeg].zh + "」不同路線，時間可能衝突。");
+                }
+            }
+        }
+        for (const l of [...DEPART_LEGS, ...RETURN_LEGS]) {
+            if (on(l) && need(d.id, l) === 0 && !(riders.get(d.id + "|" + l) > 0)) {
+                out.push("「" + labels[l].zh + "」目前沒有人需要。");
+            }
+        }
+        return out;
+    }
+
     render();
     return {
         node: box,
@@ -536,30 +583,8 @@ function legEditor(opts) {
             for (const [k, r] of riders) if (r > 0) selected.add(k);  // 已有乘客的段保留
             render();
         },
-        // 儲存前檢查可能誤勾的情況（只提醒，不禁止）
         warnings() {
-            const out = [];
-            for (const d of dates) {
-                const on = (l) => selected.has(d.id + "|" + l);
-                const day = formatDay(d.day);
-                if (on("to_venue") && on("origin_to_lodging")) {
-                    out.push(day + "：同時勾了兩段都從" + labels.to_venue.zh.split(" → ")[0] + "出發的路段（去比賽場地、去住宿處），通常只會走其中一段。");
-                }
-                for (const legs of [DEPART_LEGS, RETURN_LEGS]) {
-                    const ownLeg = legs.find((l) => own.has(d.id + "|" + l));
-                    for (const l of legs) {
-                        if (ownLeg && on(l) && l !== ownLeg) {
-                            out.push(day + "：「" + labels[l].zh + "」跟" + who + "自己當天的「" + labels[ownLeg].zh + "」不同路線，時間可能衝突。");
-                        }
-                    }
-                }
-                for (const l of [...DEPART_LEGS, ...RETURN_LEGS]) {
-                    if (on(l) && need(d.id, l) === 0 && !(riders.get(d.id + "|" + l) > 0)) {
-                        out.push(day + "：「" + labels[l].zh + "」目前沒有人需要。");
-                    }
-                }
-            }
-            return out;
+            return dates.flatMap((d) => dayWarnings(d).map((w) => formatDay(d.day) + "：" + w));
         }
     };
 }

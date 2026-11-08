@@ -236,6 +236,14 @@ function dayPager(dates, renderDay, options) {
 
     wrap.append(el("div", { className: "pager-nav" }, [prev, el("div", { className: "pager-mid" }, [select, counter]), next]), body);
     show(idx);
+    // 頁面內容改變後（例如勾選），只更新下拉選單上的說明文字，不重畫目前這一天
+    wrap.refreshLabels = () => {
+        if (!opts.label) return;
+        dates.forEach((d, i) => {
+            const extra = opts.label(d);
+            select.options[i].textContent = formatDay(d.day) + (extra ? " · " + extra : "");
+        });
+    };
     return wrap;
 }
 
