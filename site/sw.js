@@ -1,6 +1,143 @@
-/* Service Worker（版本 16.1）：目前只讓網站可以「加入主畫面」，不快取任何資料，
- * 所有請求照常向伺服器取得，所以不會看到舊資料。離線查看會在 16.2 加入。 */
+/* Service Worker（版本 16.2）：離線時仍能查看「自己的」交通安排、開車行程、注意事項與比賽資訊。
+ *
+ * 原則：
+ * - 一律「網路優先」：有網路時永遠拿伺服器的最新資料，只有連不上時才用快取，所以平常不會看到舊資料。
+ * - 只快取白名單內的 API（自己的交通、注意事項、登入狀態），電話簿、付款、管理、通知等一律不快取。
+ * - 登入狀態快取前先移除 CSRF token；登出、換人登入、切換模式時清除所有資料快取。
+ * - 離線時不能修改任何東西（寫入請求不經過快取，直接失敗）。
+ */
 "use strict";
 
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+const VERSION = "16.2";
+const SHELL = "shell-" + VERSION;   // 頁面、CSS、JS、圖示
+const DATA = "data-v1";            // 白名單 API 的最後一次成功回應
+
+// 離線可以打開的頁面
+const OFFLINE_PAGES = ["transport.html", "driving.html", "notices.html", "manual.html", "offline.html"];
+const SHELL_FILES = [
+    ...OFFLINE_PAGES,
+    "css/style.css",
+    "js/api.js", "js/nav.js", "js/transport.js", "js/payments.js", "js/notices.js", "js/manual.js",
+    "manifest.webmanifest", "favicon.ico",
+    "icons/icon-192.png", "icons/icon-512.png", "icons/favicon-32.png", "icons/apple-touch-icon.png"
+];
+// 可以快取的 API（只有讀取，而且只是這個人自己的資料）
+const DATA_APIS = ["api/session", "api/transport", "api/notices"];
+// 這些請求代表登入身分改變：先清掉資料快取
+const IDENTITY_CHANGES = ["api/logout", "api/login", "api/mode", "auth/logout"];
+
+const scope = new URL(self.registration.scope);
+const rel = (url) => url.pathname.startsWith(scope.pathname) ? url.pathname.slice(scope.pathname.length) : null;
+
+self.addEventListener("install", (event) => {
+    event.waitUntil((async () => {
+        const cache = await caches.open(SHELL);
+        // 逐一加入，某個檔案失敗不影響其他檔案
+        await Promise.all(SHELL_FILES.map((f) => cache.add(new Request(f, { cache: "reload" })).catch(() => null)));
+        await self.skipWaiting();
+    })());
+});
+
+self.addEventListener("activate", (event) => {
+    event.waitUntil((async () => {
+        for (const key of await caches.keys()) {
+            if (key !== SHELL && key !== DATA) await caches.delete(key);
+        }
+        await self.clients.claim();
+    })());
+});
+
+self.addEventListener("message", (event) => {
+    if (event.data === "clear-data") event.waitUntil(caches.delete(DATA));
+});
+
+self.addEventListener("fetch", (event) => {
+    const url = new URL(event.request.url);
+    if (url.origin !== self.location.origin) return;
+    const path = rel(url);
+    if (path === null) return;
+
+    if (event.request.method !== "GET") {
+        if (IDENTITY_CHANGES.includes(path)) {
+            event.respondWith(caches.delete(DATA).then(() => fetch(event.request)));
+        }
+        return;  // 其他寫入：不處理，離線時自然失敗
+    }
+    if (path === "auth/logout") {
+        event.respondWith(caches.delete(DATA).then(() => fetch(event.request)));
+        return;
+    }
+    if (path.startsWith("api/")) {
+        if (DATA_APIS.includes(path)) event.respondWith(apiNetworkFirst(event.request, path));
+        return;  // 其他 API 一律不快取
+    }
+    if (path.startsWith("auth/")) return;
+    if (event.request.mode === "navigate") {
+        event.respondWith(pageNetworkFirst(event.request, path));
+        return;
+    }
+    event.respondWith(staticNetworkFirst(event.request));
+});
+
+async function apiNetworkFirst(request, path) {
+    try {
+        const response = await fetch(request);
+        if (path === "api/session") {
+            const data = await response.clone().json().catch(() => null);
+            if (!data || !data.member || data.is_admin) {
+                // 沒有登入成員（或是管理員模式）：不保留任何個人資料
+                await caches.delete(DATA);
+                return response;
+            }
+            const safe = { ...data, csrf: "" };  // 不把 CSRF token 存起來
+            await putData(request, new Response(JSON.stringify(safe), { headers: { "Content-Type": "application/json" } }));
+        } else if (response.ok) {
+            await putData(request, response.clone());
+        }
+        return response;
+    } catch {
+        const cache = await caches.open(DATA);
+        const hit = await cache.match(request);
+        if (hit) return hit;
+        return new Response(JSON.stringify({ detail: "目前離線，沒有可顯示的資料 / Offline" }),
+            { status: 503, headers: { "Content-Type": "application/json" } });
+    }
+}
+
+async function putData(request, response) {
+    // 加上存檔時間，讓頁面可以顯示「這是某某時間的資料」
+    const body = await response.text();
+    const headers = new Headers(response.headers);
+    headers.set("X-Offline-Saved-At", new Date().toISOString());
+    headers.delete("Set-Cookie");
+    const cache = await caches.open(DATA);
+    await cache.put(request, new Response(body, { status: 200, headers }));
+}
+
+async function pageNetworkFirst(request, path) {
+    const page = path === "" ? "index.html" : path;
+    try {
+        const response = await fetch(request);
+        if (response.ok && OFFLINE_PAGES.includes(page)) (await caches.open(SHELL)).put(page, response.clone());
+        return response;
+    } catch {
+        const cache = await caches.open(SHELL);
+        if (OFFLINE_PAGES.includes(page)) {
+            const hit = await cache.match(page);
+            if (hit) return hit;
+        }
+        // 其他頁面離線時不能用：顯示離線說明頁
+        return (await cache.match("offline.html")) || new Response("Offline", { status: 503 });
+    }
+}
+
+async function staticNetworkFirst(request) {
+    try {
+        const response = await fetch(request);
+        if (response.ok) (await caches.open(SHELL)).put(request, response.clone());
+        return response;
+    } catch {
+        const hit = await caches.match(request, { cacheName: SHELL, ignoreSearch: true });
+        return hit || new Response("", { status: 504 });
+    }
+}

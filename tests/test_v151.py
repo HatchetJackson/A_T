@@ -121,7 +121,7 @@ def test_pwa_assets():
     m = c.get("/manifest.webmanifest")
     assert m.status_code == 200 and m.headers["content-type"].startswith("application/manifest+json")
     assert m.json()["display"] == "standalone" and any(i["purpose"] == "maskable" for i in m.json()["icons"])
-    for path in ("/sw.js", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/favicon.ico"):
+    for path in ("/sw.js", "/offline.html", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/favicon.ico"):
         assert c.get(path).status_code == 200, path
     csp = c.get("/").headers["content-security-policy"]
     assert "manifest-src 'self'" in csp and "worker-src 'self'" in csp

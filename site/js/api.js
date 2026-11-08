@@ -4,8 +4,15 @@
 
 const Api = (() => {
     let csrfToken = "";
+    const IDENTITY_CHANGES = ["api/logout", "api/login", "api/mode"];
 
     async function request(method, path, body) {
+        if (IDENTITY_CHANGES.includes(path)) clearOfflineData();  // 登出、換人、切換模式：清掉離線資料
+        if (method !== "GET" && navigator.onLine === false && path !== "api/logout") {
+            const error = new Error("目前離線，無法修改。請連上網路後再試 / You are offline");
+            error.status = 0;
+            throw error;
+        }
         const options = {
             method,
             credentials: "same-origin",
@@ -19,7 +26,17 @@ const Api = (() => {
             options.body = JSON.stringify(body);
         }
         // 相對路徑：部署在子路徑下也能運作（講義 W03 Q2）
-        const response = await fetch(path, options);
+        let response;
+        try {
+            response = await fetch(path, options);
+        } catch {
+            const error = new Error("連不上伺服器，請檢查網路 / Cannot reach the server");
+            error.status = 0;
+            throw error;
+        }
+        // Service Worker 從離線快取回傳時會帶這個標頭
+        const savedAt = response.headers.get("X-Offline-Saved-At");
+        if (savedAt) showOfflineBanner(savedAt);
         let data = null;
         try { data = await response.json(); } catch { data = null; }
         if (!response.ok) {
@@ -51,6 +68,31 @@ const Api = (() => {
         del: (p) => request("DELETE", p)
     };
 })();
+
+/* ---- 離線狀態 ---- */
+function clearOfflineData() {
+    try { navigator.serviceWorker?.controller?.postMessage("clear-data"); } catch { /* 忽略 */ }
+}
+
+function showOfflineBanner(savedAt) {
+    if (document.getElementById("offlineBanner")) return;
+    const d = new Date(savedAt);
+    const when = isNaN(d) ? "" : (d.getMonth() + 1) + "/" + d.getDate() + " "
+        + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    const reload = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "重新整理 Reload", hidden: true });
+    reload.addEventListener("click", () => location.reload());
+    const banner = el("div", { className: "offline-banner", id: "offlineBanner", role: "status" }, [
+        el("strong", { text: "目前離線 Offline" }),
+        el("span", { text: "顯示的是 " + when + " 存下的資料，只能查看、不能修改。 Showing data saved at " + when + "; read only." }),
+        reload]);
+    document.body.classList.add("is-offline");
+    const topbar = document.querySelector(".topbar");
+    if (topbar) topbar.after(banner); else document.body.prepend(banner);
+    window.addEventListener("online", () => {
+        banner.querySelector("span").textContent = "已恢復連線，請重新整理取得最新資料。 Back online — reload for the latest data.";
+        reload.hidden = false;
+    });
+}
 
 /* el("div", {className:"x"}, ["文字", childNode]) —— 文字一律轉成 text node */
 function el(tag, props, children) {
@@ -209,7 +251,7 @@ function mapLink(url, text) {
     return el("a", { className: "map-link", href: url, target: "_blank", rel: "noopener noreferrer", text: text || "📍 Google 地圖導航 Map" });
 }
 
-/* ---- PWA：註冊 Service Worker（16.1 只為了可以加入主畫面，不快取資料） ---- */
+/* ---- PWA：註冊 Service Worker（16.2 起：離線時可查看自己的交通、開車行程與注意事項） ---- */
 let deferredInstall = null;
 if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {

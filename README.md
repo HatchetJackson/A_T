@@ -1,6 +1,6 @@
 # 比賽住宿與交通登記系統
 
-> 版本 16.1
+> 版本 16.2
 
 社團外出比賽用的住宿統計、分房與交通登記網站。FastAPI 後端 + 原生 HTML/CSS/JS 前端，部署在 Render，資料存在 Neon Postgres。成員頁面為中英雙語。
 
@@ -230,7 +230,13 @@ Google Cloud Console → Google Auth Platform：目標對象選「外部」、�
 
 - Android／電腦的 Chrome、Edge：側邊欄最下方「安裝到主畫面」會跳出安裝提示。
 - iPhone／iPad：用 Safari 開啟 →「分享」→「加入主畫面」（側邊欄按鈕會顯示這個說明）。
-- 16.1 的 Service Worker 不快取任何資料，所有內容仍即時向伺服器取得。
+- **離線查看（16.2）**：沒有網路時仍可打開「交通」「我的開車行程」「注意事項（含比賽資訊）」與使用說明，顯示最後一次上網時存下的資料，頁面上方有離線橫幅與存檔時間；其他頁面離線時顯示 `offline.html`。
+  - 一律「網路優先」：有網路時永遠拿伺服器最新資料，連不上才用快取。
+  - 只快取 `api/session`、`api/transport`、`api/notices` 三個讀取 API（都是自己的資料）；電話簿、付款、管理、通知、變更紀錄一律不快取。
+  - `api/session` 存入快取前移除 CSRF token；管理員模式或未登入時不快取任何資料。
+  - 登出、換人登入、切換模式時清除資料快取（離線時按登出也會清除）。
+  - 離線時所有修改請求直接擋下，選項與編輯區停用。
+  - 頁面、CSS、JS 有版本號（`sw.js` 的 `VERSION`），更新版本時舊快取自動刪除。
 - CSP 加上 `manifest-src 'self'`、`worker-src 'self'`；靜態檔白名單加入 `.png`、`.webmanifest`。
 
 ## 監測與保持喚醒（UptimeRobot）

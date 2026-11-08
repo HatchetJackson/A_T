@@ -655,3 +655,14 @@ tr.is-payer { background: #fff7ee; }
 .install-btn[hidden] { display: none; }
 .install-btn .en { font-size: .72rem; }
 .field > span small { display: block; font-weight: 400; }
+
+/* ---- 離線 ---- */
+.offline-banner { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
+  padding: 8px 16px; background: #3b3f4a; color: #fff; font-size: .88rem; }
+.offline-banner .btn { color: #fff; border-color: rgba(255, 255, 255, .6); }
+body.is-offline .btn-primary:not(.offline-ok), body.is-offline .btn-danger { opacity: .45; }
+.offline-card { text-align: center; display: grid; gap: 10px; justify-items: center; }
+.offline-logo { border-radius: 50%; }
+.offline-links { display: grid; gap: 8px; width: 100%; max-width: 420px; }
+body.is-offline .t-options, body.is-offline .meet-editor, body.is-offline .match-editor, body.is-offline .my-car-edit,
+body.is-offline #applyCard { pointer-events: none; opacity: .6; }

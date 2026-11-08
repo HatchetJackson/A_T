@@ -16,7 +16,8 @@ const GUIDES = {
                 ["Android 或電腦的 Chrome／Edge：按側邊欄的「安裝到主畫面」，再按「安裝」。", "Android / desktop Chrome or Edge: tap “Install app”, then “Install”."],
                 ["iPhone／iPad：一定要用 Safari 開網站，按下方的「分享」→「加入主畫面」→「加入」。", "iPhone / iPad: open in Safari, tap Share → Add to Home Screen."],
                 ["之後點主畫面上的社團圖示，就會像 App 一樣全螢幕開啟，登入狀態也會保留。", "Open it from the home screen icon like an app."]],
-              tips: [["裝好的 App 和網站是同一個，資料即時同步；網站更新後重新開啟就是新版。", "It’s the same site, always up to date."]] },
+              tips: [["裝好的 App 和網站是同一個，資料即時同步；網站更新後重新開啟就是新版。", "It’s the same site, always up to date."],
+                ["沒有網路時（例如比賽場地收訊差），仍可打開「交通」「我的開車行程」「注意事項」查看你最後一次上網時存下的資料，頁面上方會顯示存檔時間；離線時不能修改。比賽前一天記得在有網路時打開一次這些頁面。", "Offline, you can still view your transport, driving and notes as last saved; changes need a connection."]] },
             { icon: "🗓", name: ["填寫出席", "Attendance"], where: ["住宿頁 → 頁首「修改出席」", "Lodging → Edit"], steps: [
                 ["每一天都要選一個選項。需要住宿的晚上可選：和大家一起訂、自己訂、當日返回、沒有去；不需住宿的日子只有：會去、沒有去。", "Answer every date. Nights with lodging have four options; other days have two."],
                 ["那天只來住、不比賽：選一起訂或自己訂後，再勾「這天只住宿，不去比賽」。", "Staying only? Tick “Staying only, not competing”."]],

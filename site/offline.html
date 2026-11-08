@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>目前離線 Offline</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#c8612f">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand">暨大足球系統 <span class="brand-en">Offline</span></h1>
+    </div>
+  </header>
+  <main class="container">
+    <section class="card offline-card">
+      <img src="icons/icon-192.png" alt="" width="96" height="96" class="offline-logo">
+      <h2>目前沒有網路 <span class="en-inline">You are offline</span></h2>
+      <p>這個頁面需要網路才能使用。離線時可以查看你最後一次上網時存下的：</p>
+      <p class="en">This page needs a connection. Offline, you can still view what was saved the last time you were online:</p>
+      <div class="offline-links">
+        <a class="btn btn-primary" href="transport.html">🚐 我的交通與集合資訊 My transport</a>
+        <a class="btn btn-ghost" href="driving.html">🚗 我的開車行程 My driving</a>
+        <a class="btn btn-ghost" href="notices.html">📋 注意事項與比賽資訊 Notes &amp; matches</a>
+      </div>
+      <p class="muted small">想在離線時看得到，請在有網路時先打開過這些頁面一次。比賽前一天記得打開一次，資料才會是最新的。</p>
+      <p class="muted small en">Open these pages once while online so they are saved. Do it the day before the match for the latest info.</p>
+    </section>
+  </main>
+</body>
+</html>
