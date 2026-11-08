@@ -61,11 +61,13 @@ function render() {
     const ul = el("ul", { className: "pb-list" });
     for (const e of pb.entries) {
         const href = e.phone ? telHref(e.phone) : null;
-        const tags = [...e.titles, ...e.why.filter((w) => !e.titles.includes(w))];
+        // 身分標籤放在名字後面；「為什麼看得到」（例如你的駕駛）另外顯示
+        const why = e.why.filter((w) => !e.titles.includes(w));
         const row = el("li", { className: "pb-row" }, [
             el("div", { className: "pb-who" }, [
                 el("strong", { text: e.name }),
-                el("span", { className: "pb-tags" }, tags.map((t) => el("span", { className: "pb-tag", text: t })))
+                tagChips(e.titles),
+                why.length ? el("span", { className: "pb-why", text: why.join("、") }) : null
             ]),
             href
                 ? el("a", { className: "btn btn-ghost btn-sm pb-call", href, text: "📞 " + prettyPhone(e.phone) })

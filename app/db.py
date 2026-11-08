@@ -270,7 +270,24 @@ class Message(Base):
     sender_role: Mapped[str] = mapped_column(String(20), default="")
     as_role: Mapped[str] = mapped_column(String(30), default="")
     category: Mapped[str] = mapped_column(String(16), default="")
-    audience: Mapped[str] = mapped_column(String(10), default="all")  # recipient 為空時：all 所有人、drivers 所有駕駛
+    # recipient 為空時的對象：all 所有人、drivers 所有駕駛、admin 管理員、
+    # lodging 住宿負責人與管理員、transport 交通負責人與管理員（後三種用於回覆）
+    # 注意：已部署的資料庫這欄是 VARCHAR(10)，值不可超過 10 個字元
+    audience: Mapped[str] = mapped_column(String(10), default="all")
+    parent_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 回覆的是哪一則
+
+
+class MessageReaction(Base):
+    """快速回應：ok 收到、question 有問題。每人每則一個。"""
+    __tablename__ = "message_reactions"
+    __table_args__ = (UniqueConstraint("message_id", "member_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    message_id: Mapped[int] = mapped_column(Integer)
+    member_id: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(10))
+
+
+ADMIN_READER = 0  # 管理員的已讀紀錄用 member_id = 0（管理員不是成員）
 
 
 class MessageRead(Base):
@@ -346,6 +363,7 @@ _ADDED_COLUMNS = {
         "as_role": "VARCHAR(30) NOT NULL DEFAULT ''",
         "category": "VARCHAR(16) NOT NULL DEFAULT ''",
         "audience": "VARCHAR(10) NOT NULL DEFAULT 'all'",
+        "parent_id": "INTEGER",
     },
     "attendance": {"plays": "BOOLEAN NOT NULL DEFAULT TRUE"},
     "room_types": {"price": "INTEGER NOT NULL DEFAULT 0"},
@@ -370,6 +388,8 @@ _INDEXES = {
     "ix_messages_at": "messages (at)",
     "ix_messages_sender_member": "messages (sender_member_id)",
     "ix_message_reads_member": "message_reads (member_id)",
+    "ix_messages_parent": "messages (parent_id)",
+    "ix_message_reactions_message": "message_reactions (message_id)",
     "ix_transport_choices_member": "transport_choices (member_id)",
 }
 

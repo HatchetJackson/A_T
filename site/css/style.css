@@ -693,3 +693,22 @@ body.is-offline #applyCard { pointer-events: none; opacity: .6; }
 .leg-warn { border-left: 4px solid #d99a1b; background: var(--warn-soft); border-radius: 8px; padding: 6px 10px; font-size: .85rem; }
 .leg-warn p { margin: 2px 0; }
 .leg-warn[hidden] { display: none; }
+
+/* ---- 身分標籤、回覆、快速回應（16.2.4） ---- */
+.id-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.id-tag { font-size: .72rem; font-weight: 700; color: #a0442a; background: #fde6dc; border-radius: 999px; padding: .1rem .55rem; }
+.msg-to { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.msg-quote { margin: 4px 0 0; padding: 4px 10px; border-left: 3px solid var(--line); color: var(--muted); font-size: .85rem; }
+.msg-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+.react-btn { background: var(--surface); border: 1px solid var(--line); color: var(--ink); }
+.react-btn.is-on { background: #e3f1e5; border-color: #4f9a5c; color: #2e6b3a; font-weight: 800; }
+.react-fold { margin-top: 6px; font-size: .88rem; }
+.react-summary p { margin: 2px 0; }
+.react-line.is-q strong { color: #b4532a; }
+.react-line.is-none { color: var(--muted); }
+.reply-box { margin-top: 8px; display: grid; gap: 6px; background: var(--bg); border-radius: 10px; padding: 8px 10px; }
+.reply-box[hidden] { display: none; }
+.reply-box textarea { width: 100%; }
+.reply-actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.reply-actions .muted { margin-right: auto; }
+.pb-why { font-size: .75rem; color: var(--muted); }

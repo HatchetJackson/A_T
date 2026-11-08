@@ -137,7 +137,7 @@ function mountNav(session, current) {
     backdrop.addEventListener("click", closeSidebar);
     document.body.append(aside, backdrop);
     document.body.classList.add("has-sidebar");
-    if (m) refreshUnread();
+    if (m || session.is_admin) refreshUnread();  // 管理員也有自己的未讀（回覆給管理員的訊息）
 
     // 手機的選單按鈕（放在頁首最左邊）
     const inner = document.querySelector(".topbar-inner");

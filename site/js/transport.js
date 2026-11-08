@@ -720,7 +720,7 @@ function renderBoardDay(d) {
     }
     const aside = el("aside", { className: "board-aside" }, [
         el("p", { className: "board-count" }, ["出賽球員 ", el("strong", { text: String(d.players) }), " 人",
-            d.staff ? el("span", { className: "muted", text: " · 教練/領隊/隨行 " + d.staff }) : null]),
+            d.staff ? el("span", { className: "muted", text: " · " + roleBreakdown(d.staff_roles || []) }) : null]),
         sideList("當天沒有去", d.not_going, "is-absent")
     ]);
     return el("div", { className: "board-day" }, [main, aside]);

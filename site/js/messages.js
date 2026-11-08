@@ -101,29 +101,104 @@ function renderList() {
         list.append(el("p", { className: "card muted" }, [bi("目前沒有訊息。", "No messages.")]));
         return;
     }
-    for (const m of shown) {
-        const t = new Date(m.at);
-        const when = (t.getMonth() + 1) + "/" + t.getDate() + " " + String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
-        const cat = msgData.categories[m.category] || m.category;
-        // 發送人：身分標籤 + 名字（系統通知沒有名字）
-        const from = el("span", { className: "msg-from" }, [
-            el("span", { className: "role-chip from-" + (m.sender_role === "系統" ? "system" : "person"), text: m.sender_role || "—" }),
-            m.sender_name ? el("strong", { text: m.sender_name }) : null]);
-        list.append(el("article", { className: "card msg msg-cat-" + m.category + (m.unread ? " is-unread" : "") }, [
-            el("div", { className: "msg-head" }, [
-                el("span", { className: "msg-tag", text: cat + " " + (CAT_EN[m.category] || "") }),
-                from,
-                el("span", { className: "muted small", text: "→ " + m.to }),
-                m.unread ? el("span", { className: "msg-new", text: "新 New" }) : null,
-                el("span", { className: "msg-time", text: when })
-            ]),
-            m.as_role && !m.sent_by_me ? el("p", { className: "msg-as" }, ["你以 ", el("span", { className: "role-chip as", text: m.as_role }),
-                " 的身分收到", el("span", { className: "en-inline", text: "Received as " + m.as_role })]) : null,
-            el("p", { className: "msg-body", text: m.body }),
-            m.unread ? el("div", { className: "msg-actions" }, [el("button", { type: "button", className: "btn btn-ghost btn-sm",
-                text: "✓ 標為已讀 Mark as read", onclick: () => markRead("api/messages/" + m.id + "/read") })]) : null
-        ]));
+    for (const m of shown) list.append(messageCard(m));
+}
+
+function messageCard(m) {
+    const t = new Date(m.at);
+    const when = (t.getMonth() + 1) + "/" + t.getDate() + " " + String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
+    const cat = msgData.categories[m.category] || m.category;
+    // 發送人：身分 + 名字 + 身分標籤；收件人：名字 + 身分標籤
+    // 有名字的發送人：名字後面接身分標籤（沒有特殊身分時顯示他的身分，例如球員）；系統、管理員則顯示一個深色標籤
+    const from = m.sender_name
+        ? el("span", { className: "msg-from" }, [el("strong", { text: m.sender_name }),
+            tagChips(m.sender_tags.length ? m.sender_tags : [m.sender_role])])
+        : el("span", { className: "msg-from" }, [
+            el("span", { className: "role-chip from-" + (m.sender_role === "系統" ? "system" : "person"), text: m.sender_role || "—" })]);
+    const card = el("article", { className: "card msg msg-cat-" + m.category + (m.unread ? " is-unread" : "") }, [
+        el("div", { className: "msg-head" }, [
+            el("span", { className: "msg-tag", text: cat + " " + (CAT_EN[m.category] || "") }),
+            from,
+            el("span", { className: "msg-to" }, [el("span", { className: "muted small", text: "→ " + m.to }), tagChips(m.to_tags)]),
+            m.unread ? el("span", { className: "msg-new", text: "新 New" }) : null,
+            el("span", { className: "msg-time", text: when })
+        ]),
+        m.as_role ? el("p", { className: "msg-as" }, ["你以 ", el("span", { className: "role-chip as", text: m.as_role }),
+            " 的身分收到", el("span", { className: "en-inline", text: "Received as " + m.as_role })]) : null,
+        m.reply_to ? el("p", { className: "msg-quote" }, ["回覆 " + m.reply_to.sender + "：「" + m.reply_to.snippet + (m.reply_to.snippet.length >= 60 ? "…" : "") + "」"]) : null,
+        el("p", { className: "msg-body", text: m.body })
+    ]);
+    if (m.reactions) card.append(reactionSummary(m.reactions));
+    const actions = el("div", { className: "msg-actions" });
+    const replyBox = el("div", { className: "reply-box", hidden: true });
+    if (m.can_react) {
+        for (const [kind, label] of [["ok", "👍 收到"], ["question", "❓ 有問題"]]) {
+            const on = m.my_reaction === kind;
+            const b = el("button", { type: "button", className: "btn btn-sm react-btn" + (on ? " is-on" : ""), text: label,
+                "aria-pressed": String(on) });
+            b.addEventListener("click", async () => {
+                try {
+                    await Api.post("api/messages/" + m.id + "/react", { kind: on ? null : kind });
+                } catch (error) { showToast(error.message); return; }
+                if (kind === "question" && !on) openReply(replyBox, m, "我有個問題：");
+                else await load();
+            });
+            actions.append(b);
+        }
     }
+    if (m.can_reply) {
+        const r = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "↩ 回覆 Reply" });
+        r.addEventListener("click", () => openReply(replyBox, m, ""));
+        actions.append(r);
+    }
+    if (m.unread) actions.append(el("button", { type: "button", className: "btn btn-ghost btn-sm",
+        text: "✓ 標為已讀 Mark as read", onclick: () => markRead("api/messages/" + m.id + "/read") }));
+    if (actions.children.length) card.append(actions);
+    card.append(replyBox);
+    return card;
+}
+
+/* 誰收到、誰有問題、誰還沒回應（只有發送人看得到） */
+function reactionSummary(r) {
+    const done = r.ok.length + r.question.length;
+    const line = (label, names, cls) => names.length
+        ? el("p", { className: "react-line " + cls }, [el("strong", { text: label + "（" + names.length + "）：" }), names.join("、")]) : null;
+    return collapsible((r.total ? done + "/" + r.total + " 人已回應" : done + " 人已回應") +
+        (r.question.length ? "・" + r.question.length + " 人有問題" : ""), "Responses",
+    el("div", { className: "react-summary" }, [
+        line("👍 收到", r.ok, "is-ok"), line("❓ 有問題", r.question, "is-q"), line("還沒回應", r.none, "is-none"),
+        done || r.none.length ? null : el("p", { className: "muted small", text: "還沒有人回應" })]), "react-fold");
+}
+
+/* 回覆：收件人由後端依原訊息決定（發送人、管理員，或系統通知的負責人） */
+function openReply(box, m, prefill) {
+    box.hidden = false;
+    box.replaceChildren();
+    const target = m.sender_name ? m.sender_name : (m.sender_role === "系統" ? "負責人與管理員" : m.sender_role);
+    const ta = el("textarea", { rows: 3, maxLength: 1000, "aria-label": "回覆內容 Reply" });
+    ta.value = prefill;
+    const count = el("span", { className: "muted small", text: ta.value.length + " / 1000" });
+    ta.addEventListener("input", () => { count.textContent = ta.value.length + " / 1000"; });
+    const send = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "送出回覆 Send" });
+    const cancel = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "取消" });
+    cancel.addEventListener("click", () => { box.hidden = true; box.replaceChildren(); load(); });
+    send.addEventListener("click", async () => {
+        const body = ta.value.trim();
+        if (!body) { showToast("請輸入回覆內容"); return; }
+        if (body.length > 1000) { showToast("最多 1000 字"); return; }
+        send.disabled = true;
+        try {
+            const r = await Api.post("api/messages/" + m.id + "/reply", { body });
+            showToast("已回覆給 " + r.to + " Sent");
+            await load();
+        } catch (error) {
+            showToast(error.message);
+            send.disabled = false;
+        }
+    });
+    box.append(el("p", { className: "small muted", text: "回覆給：" + target + "（只有對方看得到）" }), ta,
+        el("div", { className: "reply-actions" }, [count, cancel, send]));
+    ta.focus();
 }
 
 document.getElementById("msgBody").addEventListener("input", (e) => {

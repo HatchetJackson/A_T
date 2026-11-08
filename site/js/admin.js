@@ -300,8 +300,8 @@ function renderDayPanel(d) {
         ]);
         panel.append(el("p", { className: "player-count" }, [
             "出賽球員 ", el("strong", { text: String(going.length - staffGoing.length) }), " 人",
-            el("span", { className: "muted", text: " · 教練/領隊 " + staffGoing.length + " 人" +
-                (staffGoing.length ? "（" + staffGoing.map((m) => m.name).join("、") + "）" : "") +
+            el("span", { className: "muted", text: (staffGoing.length ? " · " + roleBreakdown(staffGoing.map((m) => m.role)) + " 人" +
+                "（" + staffGoing.map((m) => m.name).join("、") + "）" : "") +
                 (restNames.length ? " · 只住宿不比賽：" + restNames.join("、") : "") })]));
         panel.append(roster);
         if (!d.lodging) {

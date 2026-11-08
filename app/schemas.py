@@ -369,3 +369,16 @@ class PhoneIn(BaseModel):
 
 class HelperLodgingUpdate(BaseModel):
     enabled: bool
+
+
+class ReplyIn(BaseModel):
+    body: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("body")
+    @classmethod
+    def clean_reply(cls, v: str) -> str:
+        return MessageIn.clean_message(v)
+
+
+class ReactionIn(BaseModel):
+    kind: Literal["ok", "question"] | None = None  # None = 取消

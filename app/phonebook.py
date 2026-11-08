@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import notify as nt
 from . import services as sv
+from . import tags as tg
 from . import transport as tp
 from .db import Attendance, Car, Member
 
@@ -65,6 +66,7 @@ def ride_links(db: Session, member_id: int) -> dict[int, list[str]]:
 def visible_for(db: Session, viewer: Member | None, is_admin: bool) -> list[dict]:
     members = list(db.scalars(select(Member).order_by(Member.name)))
     full = is_admin or can_see_all(viewer)
+    drivers = set(db.scalars(select(Car.driver_id)))
     reasons: dict[int, list[str]] = {}
     if not full:
         books = viewer.id in set(db.scalars(select(Attendance.member_id).where(Attendance.mode == "group")))
@@ -87,6 +89,6 @@ def visible_for(db: Session, viewer: Member | None, is_admin: bool) -> list[dict
             continue
         if not full and m.id not in reasons:
             continue
-        out.append({"id": m.id, "name": m.name, "phone": m.phone, "titles": _titles(m),
+        out.append({"id": m.id, "name": m.name, "phone": m.phone, "titles": tg.tags_of(m, m.id in drivers),
                     "role": m.role, "why": reasons.get(m.id, [])})
     return out

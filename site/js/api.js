@@ -69,6 +69,21 @@ const Api = (() => {
     };
 })();
 
+/* 名字後面的身分標籤（社長、交通負責人、教練、駕駛…） */
+function tagChips(tags) {
+    if (!tags || !tags.length) return null;
+    return el("span", { className: "id-tags" }, tags.map((t) => el("span", { className: "id-tag", text: t })));
+}
+
+/* 非球員依身分分開計算，例如「教練 1・領隊 1・隨行 2」 */
+const NON_PLAYER_ROLES = [["coach", "教練"], ["leader", "領隊"], ["companion", "隨行人員"], ["helper", "接送駕駛"]];
+
+function roleBreakdown(roles) {
+    const count = {};
+    for (const r of roles) count[r] = (count[r] || 0) + 1;
+    return NON_PLAYER_ROLES.filter(([k]) => count[k]).map(([k, zh]) => zh + " " + count[k]).join("・");
+}
+
 /* ---- 離線狀態 ---- */
 function clearOfflineData() {
     try { navigator.serviceWorker?.controller?.postMessage("clear-data"); } catch { /* 忽略 */ }

@@ -361,10 +361,11 @@ function renderStats(d, phase) {
     // 出賽球員人數：去掉教練與領隊
     const rest = new Set(d.lists.not_playing);
     const attending = [...d.lists.group, ...d.lists.self, ...d.lists.day_trip].filter((n) => !rest.has(n));
-    const staff = attending.filter((n) => staffNames.has(n)).length;
+    const staffList = attending.filter((n) => staffNames.has(n));
+    const staff = staffList.length;
     const players = el("p", { className: "player-count" }, [
         el("span", null, ["出賽球員 ", el("strong", { text: String(attending.length - staff) }), " 人"]),
-        el("span", { className: "muted", text: " · 非球員（教練、領隊、隨行）" + staff + " 人" + (rest.size ? " · 只住宿 " + rest.size + " 人" : "") }),
+        el("span", { className: "muted", text: (staff ? " · " + roleBreakdown(staffList.map((n) => staffRoles[n])) + " 人" : "") + (rest.size ? " · 只住宿 " + rest.size + " 人" : "") }),
         el("span", { className: "en", text: "Players " + (attending.length - staff) + " · Non-players " + staff + (rest.size ? " · Stay only " + rest.size : "") })
     ]);
     wrap.append(grid, players, panel);

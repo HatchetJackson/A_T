@@ -83,13 +83,16 @@ def players_count(db: Session, date_id: int) -> dict:
     """當天出賽球員人數：有去比賽，且身分是球員（不含教練、領隊、只住宿的人）。"""
     roles = dict(db.execute(select(Member.id, Member.role)).all())
     players = staff = 0
+    staff_roles: list[str] = []
     for a in db.scalars(select(Attendance).where(Attendance.date_id == date_id)):
         if a.mode in ATTEND_MODES and a.plays:
             if roles.get(a.member_id) == "player":
                 players += 1
             else:
                 staff += 1
-    return {"players": players, "staff": staff}
+                staff_roles.append(roles.get(a.member_id, ""))
+    # staff_roles：非球員各自的身分，讓畫面分開顯示教練、領隊、隨行人員
+    return {"players": players, "staff": staff, "staff_roles": staff_roles}
 
 
 def availability(db: Session):

@@ -17,7 +17,8 @@ def test_mode_separation(admin):
     assert c.post("/api/mode", json={"mode": "admin"}).status_code == 200
     assert c.get("/api/admin/overview").status_code == 200
     assert c.get("/api/attendance").status_code == 403
-    assert c.get("/api/messages/unread").json()["count"] == 0
+    # 管理員模式用管理員自己的未讀（和另一個管理員視窗一樣），不是成員的
+    assert c.get("/api/messages/unread").json()["count"] == admin.get("/api/messages/unread").json()["count"]
     # 沒有管理員登入的人不能切到管理員模式
     p = login(made["id"], made["code"])
     assert p.post("/api/mode", json={"mode": "admin"}).status_code == 403
