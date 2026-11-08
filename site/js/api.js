@@ -100,6 +100,7 @@ async function pushClaimDevice() {
 
 async function pushForgetDevice() {
     try { sessionStorage.removeItem("pushClaimed"); } catch { /* 忽略 */ }
+    try { await navigator.clearAppBadge?.(); } catch { /* 登出：清掉 App 圖示上的未讀數 */ }
     try {
         const sub = await pushDeviceSubscription();
         if (!sub) return;

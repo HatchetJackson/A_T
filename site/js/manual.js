@@ -46,7 +46,8 @@ const GUIDES = {
                 ["每則訊息會標出分類（公告、駕駛群組、私訊、集合通知、住宿通知、交通通知）、發送人的身分（系統、社長、駕駛…），以及你是以什麼身分收到（球員、乘客、駕駛…）；上方可以依分類篩選。", "Each message shows its category, the sender’s role and the role you received it as."],
                 ["看完後按該則的「標為已讀」，或按「全部標為已讀」，未讀數字才會消失。", "Press “Mark as read” (or “Mark all read”) to clear the unread count."],
                 ["別人發給你的訊息可以按「👍 收到」讓對方知道你看到了，有疑問就按「❓ 有問題」或「回覆」。回覆只有對方看得到；回覆系統通知會轉給負責的住宿或交通負責人與管理員。", "Tap “Got it” or “Question”, or reply — only the sender sees your reply."]],
-              warn: [["想在手機收到提醒：在「通知」頁按「在這台裝置開啟推播」並允許通知。iPhone／iPad 要先用 Safari 加入主畫面，從主畫面的圖示打開後才能開啟。每台裝置要各自開啟。", "To get alerts, tap “Enable” on the Messages page (iPhone: add to Home Screen first)."]],
+              warn: [["想在手機收到提醒：在「通知」頁按「在這台裝置開啟推播」並允許通知。iPhone／iPad 要先用 Safari 加入主畫面，從主畫面的圖示打開後才能開啟。每台裝置要各自開啟。", "To get alerts, tap “Enable” on the Messages page (iPhone: add to Home Screen first)."],
+                ["開啟推播後，App 圖示右上角會顯示未讀數（iPhone 與電腦顯示數字；Android 只顯示小點）。數字是「還沒按已讀」的則數，看完記得按「標為已讀」。", "The app icon shows your unread count; mark messages as read to clear it."]],
               tips: [["你自己發的訊息下方會顯示幾人已回應，點開可以看到誰收到、誰有問題、誰還沒回應。", "Under your own messages you can see who has responded."]] }
         ]
     },

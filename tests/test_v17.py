@@ -62,6 +62,13 @@ def test_push_flow(admin, sent):
     assert "https://push.example.com/a1" in got and "https://push.example.com/b1" in got
     assert "https://push.example.com/p1" not in got
     assert got["https://push.example.com/a1"]["body"] == "你有一則新的公告" and "PU明天見" not in json.dumps(got, ensure_ascii=False)
+    # App 圖示徽章：推播附上收件人目前的未讀數（和網站側邊欄一致）
+    unread_a = cs["PU_A"].get("/api/messages/unread").json()["count"]
+    assert got["https://push.example.com/a1"]["badge"] == unread_a >= 1
+    cs["PU_A"].post("/api/messages/read")
+    sent.clear()
+    cs["PU_Pres"].post("/api/messages", json={"recipient_id": ids["PU_A"], "body": "PU徽章"})
+    assert sent[0][1]["badge"] == 1
 
     # A 改成顯示內容
     assert cs["PU_A"].put("/api/push/preview", json={"preview": True}).status_code == 200

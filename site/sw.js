@@ -8,7 +8,7 @@
  */
 "use strict";
 
-const VERSION = "17.0";
+const VERSION = "17.1";
 const SHELL = "shell-" + VERSION;   // 頁面、CSS、JS、圖示
 const DATA = "data-v1";            // 白名單 API 的最後一次成功回應
 
@@ -55,10 +55,15 @@ self.addEventListener("push", (event) => {
     const body = typeof data.body === "string" ? data.body.slice(0, 200) : "你有一則新通知";
     // 只允許開啟本網站的頁面
     const url = typeof data.url === "string" && /^[a-z0-9-]+\.html$/.test(data.url) ? data.url : "messages.html";
-    event.waitUntil(self.registration.showNotification(title, {
+    const tasks = [self.registration.showNotification(title, {
         body, tag: typeof data.tag === "string" ? data.tag.slice(0, 40) : undefined,
         icon: "icons/icon-192.png", badge: "icons/favicon-32.png", data: { url }
-    }));
+    })];
+    // App 圖示右上角的未讀數（iPhone、電腦顯示數字；Android 由系統依通知顯示小點）
+    if (Number.isInteger(data.badge) && data.badge >= 0 && "setAppBadge" in navigator) {
+        tasks.push((data.badge > 0 ? navigator.setAppBadge(Math.min(data.badge, 999)) : navigator.clearAppBadge()).catch(() => null));
+    }
+    event.waitUntil(Promise.all(tasks));
 });
 
 self.addEventListener("notificationclick", (event) => {

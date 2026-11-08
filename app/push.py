@@ -49,15 +49,25 @@ def recipients(db: Session, m: Message) -> set[int]:
     return out
 
 
-def payload_for(m: Message, member: Member) -> str:
+def unread_for(db: Session, member: Member) -> int:
+    """這位成員目前的未讀數（和網站側邊欄的紅色數字同一個算法），給 App 圖示徽章用。"""
+    from sqlalchemy import func
+
+    from .routes_messages import _unread_query
+    return int(db.scalar(select(func.count()).select_from(_unread_query(db, member, False).subquery())) or 0)
+
+
+def payload_for(m: Message, member: Member, badge: int | None = None) -> str:
     label = CATEGORY.get(m.category, "通知")
     if member.push_preview:
         who = m.sender_role if m.kind == "system" or not m.sender_member_id else f"{m.sender_role} {m.sender}"
         body = f"{who}：{m.body[:120]}"
     else:
         body = f"你有一則新的{label}"
-    return json.dumps({"title": "暨大足球系統", "body": body, "url": "messages.html", "tag": f"msg-{m.id}"},
-                      ensure_ascii=False)
+    data = {"title": "暨大足球系統", "body": body, "url": "messages.html", "tag": f"msg-{m.id}"}
+    if badge is not None:
+        data["badge"] = badge  # App 圖示右上角的未讀數
+    return json.dumps(data, ensure_ascii=False)
 
 
 def deliver(message_ids: list[int]):
@@ -72,10 +82,13 @@ def deliver(message_ids: list[int]):
             if not targets:
                 continue
             members = {x.id: x for x in db.scalars(select(Member).where(Member.id.in_(targets)))}
+            badges: dict[int, int] = {}
             for sub in db.scalars(select(PushSubscription).where(PushSubscription.member_id.in_(targets))):
                 info = {"endpoint": sub.endpoint, "keys": {"p256dh": sub.p256dh, "auth": sub.auth}}
+                if sub.member_id not in badges:
+                    badges[sub.member_id] = unread_for(db, members[sub.member_id])
                 try:
-                    _sender(info, payload_for(m, members[sub.member_id]))
+                    _sender(info, payload_for(m, members[sub.member_id], badges[sub.member_id]))
                 except Exception as exc:  # 推播失敗不影響網站
                     status = getattr(getattr(exc, "response", None), "status_code", None)
                     if status in (404, 410):

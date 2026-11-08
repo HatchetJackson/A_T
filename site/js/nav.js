@@ -74,6 +74,7 @@ function navSections(session) {
 }
 
 function mountNav(session, current) {
+    document.body.dataset.adminMode = session.is_admin ? "1" : "0";
     document.getElementById("sidebar")?.remove();
     document.getElementById("sidebarBackdrop")?.remove();
     const sections = navSections(session);
@@ -170,6 +171,13 @@ async function refreshUnread() {
         badge.setAttribute("aria-label", count + " 則未讀");
     }
     document.getElementById("menuToggle")?.classList.toggle("has-unread", count > 0);
+    syncAppBadge(count);
+}
+
+/* App 圖示徽章與網站未讀數同步（只在成員模式；管理員不收推播） */
+function syncAppBadge(count) {
+    if (!("setAppBadge" in navigator) || document.body.dataset.adminMode === "1") return;
+    (count > 0 ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(() => null);
 }
 
 function openSidebar() {

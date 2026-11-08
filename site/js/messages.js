@@ -125,6 +125,20 @@ async function load() {
     renderList();
     document.getElementById("readAllBtn").hidden = !msgData.messages.some((m) => m.unread);
     refreshUnread();
+    closeReadNotifications();
+}
+
+/* 已讀的訊息，把手機通知欄裡對應的推播收掉（Android 的圖示小點會因此消失） */
+async function closeReadNotifications() {
+    if (!("serviceWorker" in navigator) || !msgData) return;
+    try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (!reg || !reg.getNotifications) return;
+        const unread = new Set(msgData.messages.filter((m) => m.unread).map((m) => "msg-" + m.id));
+        for (const n of await reg.getNotifications()) {
+            if (!unread.has(n.tag)) n.close();
+        }
+    } catch { /* 忽略 */ }
 }
 
 async function markRead(path) {
