@@ -647,3 +647,11 @@ tr.is-payer { background: #fff7ee; }
 .pb-edit { display: flex; gap: 6px; flex-basis: 100%; }
 .pb-edit input { flex: 1; }
 @media print { .phonebook { display: none !important; } }
+
+/* ---- PWA：安裝按鈕 ---- */
+.side-install { margin-top: 12px; }
+.install-btn { display: flex; gap: .6rem; align-items: center; width: 100%; padding: .55rem .7rem; border-radius: 10px; cursor: pointer;
+  border: 1px dashed var(--brand); background: var(--brand-soft); color: var(--brand); font: inherit; font-weight: 700; text-align: left; }
+.install-btn[hidden] { display: none; }
+.install-btn .en { font-size: .72rem; }
+.field > span small { display: block; font-weight: 400; }

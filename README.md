@@ -1,6 +1,6 @@
 # 比賽住宿與交通登記系統
 
-> 版本 16.0
+> 版本 16.1
 
 社團外出比賽用的住宿統計、分房與交通登記網站。FastAPI 後端 + 原生 HTML/CSS/JS 前端，部署在 Render，資料存在 Neon Postgres。成員頁面為中英雙語。
 
@@ -223,6 +223,15 @@ Google Cloud Console → Google Auth Platform：目標對象選「外部」、�
 
 ### 3. Render（主機）
 推上 **Private** GitHub repo → Render → New → Blueprint（讀取 `render.yaml`）→ 填入 `DATABASE_URL`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`ADMIN_EMAILS`。`SECRET_KEY` 由 Render 自動產生。
+
+## 安裝成 App（PWA）
+
+網站是可安裝的 PWA：`site/manifest.webmanifest`（名稱、主題色、圖示）與 `site/sw.js`（Service Worker）。圖示在 `site/icons/`，由社團 logo 產生（一般圖示為透明底圓形；`icon-maskable-512.png` 給 Android 自動裁切形狀用，logo 在安全範圍內；`apple-touch-icon.png` 給 iPhone）。
+
+- Android／電腦的 Chrome、Edge：側邊欄最下方「安裝到主畫面」會跳出安裝提示。
+- iPhone／iPad：用 Safari 開啟 →「分享」→「加入主畫面」（側邊欄按鈕會顯示這個說明）。
+- 16.1 的 Service Worker 不快取任何資料，所有內容仍即時向伺服器取得。
+- CSP 加上 `manifest-src 'self'`、`worker-src 'self'`；靜態檔白名單加入 `.png`、`.webmanifest`。
 
 ## 監測與保持喚醒（UptimeRobot）
 

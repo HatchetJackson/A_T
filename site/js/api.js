@@ -208,3 +208,44 @@ function mapLink(url, text) {
     if (typeof url !== "string" || !url.startsWith("https://")) return null;
     return el("a", { className: "map-link", href: url, target: "_blank", rel: "noopener noreferrer", text: text || "📍 Google 地圖導航 Map" });
 }
+
+/* ---- PWA：註冊 Service Worker（16.1 只為了可以加入主畫面，不快取資料） ---- */
+let deferredInstall = null;
+if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+        navigator.serviceWorker.register("sw.js").catch(() => { /* 不支援或失敗時，網站照常運作 */ });
+    });
+}
+// Android / 電腦的 Chrome、Edge：攔下安裝提示，改由側邊欄的「安裝 App」按鈕觸發
+window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstall = event;
+    document.dispatchEvent(new Event("pwa-installable"));
+});
+window.addEventListener("appinstalled", () => {
+    deferredInstall = null;
+    document.dispatchEvent(new Event("pwa-installable"));
+});
+
+function isStandalone() {
+    return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+}
+
+function isIos() {
+    return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+async function promptInstall() {
+    if (deferredInstall) {
+        deferredInstall.prompt();
+        await deferredInstall.userChoice.catch(() => null);
+        deferredInstall = null;
+        document.dispatchEvent(new Event("pwa-installable"));
+        return;
+    }
+    if (isIos()) {
+        showToast("iPhone / iPad：用 Safari 開啟，按下方的「分享」→「加入主畫面」。");
+    } else {
+        showToast("請在瀏覽器選單中選「安裝應用程式」或「加入主畫面」。");
+    }
+}

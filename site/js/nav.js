@@ -122,6 +122,16 @@ function mountNav(session, current) {
             el("p", { className: "side-mode-now", text: "目前：" + (toMember ? "管理員模式" : "成員模式") }), btn]));
     }
 
+    // 安裝成 App：已經從主畫面開啟就不顯示；Chrome/Edge 有安裝提示時、或 iPhone/iPad 時才顯示
+    const install = el("button", { type: "button", className: "install-btn", hidden: true }, [
+        el("span", { className: "side-icon", "aria-hidden": "true", text: "📲" }),
+        el("span", null, ["安裝到主畫面", el("span", { className: "en", text: "Install app" })])]);
+    install.addEventListener("click", promptInstall);
+    const refreshInstall = () => { install.hidden = isStandalone() || !(deferredInstall || isIos()); };
+    document.addEventListener("pwa-installable", refreshInstall);
+    refreshInstall();
+    aside.append(el("div", { className: "side-install" }, [install]));
+
     const backdrop = el("div", { className: "sidebar-backdrop", id: "sidebarBackdrop" });
     backdrop.addEventListener("click", closeSidebar);
     document.body.append(aside, backdrop);

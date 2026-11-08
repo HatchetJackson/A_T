@@ -1,5 +1,6 @@
 """應用程式進入點。"""
 from contextlib import asynccontextmanager
+import mimetypes
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -28,8 +29,11 @@ app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, session_cookie="lod
                    max_age=60 * 60 * 24 * 14, same_site="lax", https_only=IS_PROD)
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-       "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "
-       "frame-ancestors 'none'")
+       "connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; "
+       "form-action 'self'; frame-ancestors 'none'")
+
+# PWA：manifest 要用正確的 Content-Type（搭配 nosniff）
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
 @app.middleware("http")
@@ -73,7 +77,7 @@ app.include_router(routes_officers.router)
 
 class SiteStaticFiles(StaticFiles):
     """只提供白名單內的前端檔案類型（沿用講義 W04 的做法）。"""
-    allowed_extensions = {".html", ".css", ".js", ".svg", ".ico"}
+    allowed_extensions = {".html", ".css", ".js", ".svg", ".ico", ".png", ".webmanifest"}
 
     def lookup_path(self, path):
         full, stat = super().lookup_path(path)

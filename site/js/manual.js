@@ -12,6 +12,11 @@ const GUIDES = {
         intro: ["球員與隨行人員（例如家屬）都用這份。隨行人員的用法相同，只是不會被算進出賽球員人數。",
             "For players and companions. Companions are not counted as players."],
         modules: [
+            { icon: "📲", name: ["安裝到手機主畫面", "Install on your phone"], where: ["側邊欄最下方「安裝到主畫面」", "Sidebar → Install app"], steps: [
+                ["Android 或電腦的 Chrome／Edge：按側邊欄的「安裝到主畫面」，再按「安裝」。", "Android / desktop Chrome or Edge: tap “Install app”, then “Install”."],
+                ["iPhone／iPad：一定要用 Safari 開網站，按下方的「分享」→「加入主畫面」→「加入」。", "iPhone / iPad: open in Safari, tap Share → Add to Home Screen."],
+                ["之後點主畫面上的社團圖示，就會像 App 一樣全螢幕開啟，登入狀態也會保留。", "Open it from the home screen icon like an app."]],
+              tips: [["裝好的 App 和網站是同一個，資料即時同步；網站更新後重新開啟就是新版。", "It’s the same site, always up to date."]] },
             { icon: "🗓", name: ["填寫出席", "Attendance"], where: ["住宿頁 → 頁首「修改出席」", "Lodging → Edit"], steps: [
                 ["每一天都要選一個選項。需要住宿的晚上可選：和大家一起訂、自己訂、當日返回、沒有去；不需住宿的日子只有：會去、沒有去。", "Answer every date. Nights with lodging have four options; other days have two."],
                 ["那天只來住、不比賽：選一起訂或自己訂後，再勾「這天只住宿，不去比賽」。", "Staying only? Tick “Staying only, not competing”."]],
