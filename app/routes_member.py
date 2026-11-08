@@ -8,7 +8,7 @@ from . import services as sv
 from . import history as hs
 from . import notify as nt
 from . import transport as tp
-from .db import Assignment, Attendance, Car, Member, Room, RoomType, get_db
+from .db import lodging_member_filter, uses_lodging, Assignment, Attendance, Car, Member, Room, RoomType, get_db
 from .schemas import AttendanceUpdate, LeaveRoom, MemberLogin, ModeSwitch
 from .security import (admin_active, admin_logged_in, check_csrf, client_ip, current_lodging_member, current_member,
                        current_mode, ensure_csrf, perms_of,
@@ -21,6 +21,7 @@ def member_info(db: Session, m: Member) -> dict:
     """前端需要的身分資訊：身分、職位、權限、是否為駕駛。"""
     return {"id": m.id, "name": m.name, "submitted": m.submitted, "role": m.role,
             "officer": m.officer, "lodging_manager": m.lodging_manager, "transport_manager": m.transport_manager,
+            "uses_lodging": uses_lodging(m),
             "perms": sorted(perms_of(m)),
             "is_driver": db.scalar(select(Car.id).where(Car.driver_id == m.id)) is not None}
 
@@ -157,7 +158,7 @@ def update_attendance(body: AttendanceUpdate, member: Member = Depends(current_l
 @router.get("/board")
 def board(member: Member = Depends(current_lodging_member), db: Session = Depends(get_db)):
     s = sv.settings(db)
-    total = db.scalar(select(func.count()).select_from(Member).where(Member.role != "helper"))
+    total = db.scalar(select(func.count()).select_from(Member).where(lodging_member_filter()))
     out = []
     ds = sv.dates(db)
     lodging = sv.lodging_ids(ds)
@@ -190,7 +191,7 @@ def board(member: Member = Depends(current_lodging_member), db: Session = Depend
     if s.lodging_payer_id == member.id:
         cost["payer"] = sv.payer_summary(db)  # 代墊人：實付 = 總額 − 已收
     # 非球員（教練、領隊、隨行人員）：前端用來標示並從球員人數扣除
-    staff = dict(db.execute(select(Member.name, Member.role).where(Member.role.not_in(("player", "helper")))).all())
+    staff = dict(db.execute(select(Member.name, Member.role).where(Member.role != "player")).all())
     return {"phase": s.phase, "hotel": hotel, "dates": out, "my_cost": cost,
             "perms": sorted(perms_of(member)), "staff": staff}
 

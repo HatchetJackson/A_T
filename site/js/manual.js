@@ -86,8 +86,8 @@ const GUIDES = {
     },
     helper: {
         icon: "🚙", title: ["接送駕駛", "Helper drivers"],
-        intro: ["你是來幫忙接送的駕駛（非社員），只會使用交通、注意事項與通知，住宿請自行處理。開車相關的操作請看「駕駛說明」。",
-            "You only use Transport, Notes and Messages. See the driver guide for driving."],
+        intro: ["你是來幫忙接送的駕駛（非社員），平常只會使用交通、注意事項與通知。如果你也要跟大家一起住宿，請社長或副社長幫你開放住宿功能，開放後側邊欄會出現「住宿」，用法和一般成員相同。開車相關的操作請看「駕駛說明」。",
+            "You normally use Transport, Notes and Messages. If you also need lodging, ask the president or vice president to turn it on for you."],
         modules: [
             { icon: "🚗", name: ["開車行程與集合通知", "Trips and meeting notices"], where: ["側邊欄 → 駕駛 → 我的開車行程", "Sidebar → My driving"], steps: [
                 ["在「設定我的車」勾選你可以接送的日期與路段並設定可載人數。", "Tick the legs you can drive and set seats."],

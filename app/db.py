@@ -76,6 +76,8 @@ class Member(Base):
     bus_paid: Mapped[bool] = mapped_column(Boolean, default=False)
     # 手機號碼（電話簿）：誰看得到由 phonebook.py 依身分與搭車關係決定
     phone: Mapped[str] = mapped_column(String(20), default="")
+    # 接送駕駛也要住宿時，由管理員、社長、副社長開放（只對 role == "helper" 有意義）
+    helper_lodging: Mapped[bool] = mapped_column(Boolean, default=False)
     bus_paid_amount: Mapped[int] = mapped_column(Integer, default=0)
 
 
@@ -126,6 +128,16 @@ LEGS = ("origin_to_lodging", "to_venue", "lodging_to_venue", "to_lodging", "to_h
 # helper：接送駕駛（非社員），只能使用交通與注意事項，不出現在住宿名單與人數中
 # companion：隨行人員（例如家屬），可使用住宿與交通，但不算球員
 ROLES = ("player", "coach", "leader", "helper", "companion")
+
+
+def lodging_member_filter():
+    """會使用住宿功能的成員：不是接送駕駛，或是已開放住宿的接送駕駛。"""
+    from sqlalchemy import or_
+    return or_(Member.role != "helper", Member.helper_lodging.is_(True))
+
+
+def uses_lodging(m) -> bool:
+    return m.role != "helper" or bool(m.helper_lodging)
 OFFICERS = ("president", "vice_president")
 # 交通車資分兩種：遠程（出發地 ↔ 場地／住宿處）、近程（住宿處 ↔ 場地）
 SHORT_LEGS = ("lodging_to_venue", "to_lodging")
@@ -310,6 +322,7 @@ _ADDED_COLUMNS = {
         "bus_paid": "BOOLEAN NOT NULL DEFAULT FALSE",
         "bus_paid_amount": "INTEGER NOT NULL DEFAULT 0",
         "phone": "VARCHAR(20) NOT NULL DEFAULT ''",
+        "helper_lodging": "BOOLEAN NOT NULL DEFAULT FALSE",
         "officer": "VARCHAR(16) NOT NULL DEFAULT ''",
         "lodging_manager": "BOOLEAN NOT NULL DEFAULT FALSE",
         "transport_manager": "BOOLEAN NOT NULL DEFAULT FALSE",

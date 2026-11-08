@@ -114,15 +114,32 @@ async function loadAssign() {
             cb.dataset.k = key;
             return el("td", { className: "center" }, [cb]);
         };
+        // 接送駕駛：可以開放住宿功能（例如臨時也要一起訂房）
+        let lodgingCell = el("td", { className: "center muted", text: "—" });
+        if (m.is_helper) {
+            const cb = el("input", { type: "checkbox", checked: m.helper_lodging, "aria-label": m.name + " 使用住宿功能" });
+            cb.addEventListener("change", async () => {
+                if (!cb.checked && !confirm("關閉 " + m.name + " 的住宿功能？他已填的出席與房間會一併清除。")) { cb.checked = true; return; }
+                try {
+                    await Api.post("api/officers/" + m.id + "/helper-lodging", { enabled: cb.checked });
+                    showToast((cb.checked ? "已開放 " : "已關閉 ") + m.name + " 的住宿功能");
+                } catch (error) {
+                    showToast(error.message);
+                    cb.checked = !cb.checked;
+                }
+            });
+            lodgingCell = el("td", { className: "center" }, [cb]);
+        }
         tbody.append(el("tr", null, [
             el("td", null, [m.name, m.officer ? el("span", { className: "staff-tag", text: m.officer }) : null]),
             el("td", { className: "muted", text: m.role }),
             box("lodging_manager", "住宿負責人"),
-            box("transport_manager", "交通負責人")
+            box("transport_manager", "交通負責人"),
+            lodgingCell
         ]));
     }
     body.replaceChildren(el("div", { className: "table-wrap" }, [el("table", { className: "data-table t-grid" }, [
-        el("thead", null, [el("tr", null, ["名字", "身分", "住宿負責人", "交通負責人"].map((h) => el("th", { text: h })))]), tbody])]));
+        el("thead", null, [el("tr", null, ["名字", "身分", "住宿負責人", "交通負責人", "接送駕駛住宿"].map((h) => el("th", { text: h })))]), tbody])]));
 }
 
 /* ---------- 變更紀錄 ---------- */

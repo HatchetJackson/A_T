@@ -22,7 +22,7 @@ let me = null;
 let sessionInfo = null;
 let staffNames = new Set();  // 教練、領隊、隨行人員：不計入出賽球員人數
 let staffRoles = {};
-const STAFF_TAG = { coach: "教練 Coach", leader: "領隊 Leader", companion: "隨行 Companion" };
+const STAFF_TAG = { coach: "教練 Coach", leader: "領隊 Leader", companion: "隨行 Companion", helper: "接送駕駛 Helper" };
 let attendRequired = true;
 const openLists = {};  // 記住每個日期目前展開哪一份名單：{ dateId: "group" }
 
@@ -85,8 +85,8 @@ async function handleLogin(event) {
 }
 
 async function afterLogin() {
-    // 接送駕駛不使用住宿功能，直接到交通頁
-    if (me.role === "helper") { location.replace("transport.html"); return; }
+    // 接送駕駛預設不使用住宿功能，直接到交通頁（管理員、社長、副社長可以幫他開放）
+    if (!me.uses_lodging) { location.replace("transport.html"); return; }
     mountNav({ ...sessionInfo, member: me, is_admin: false }, "lodging");
     meName.textContent = me.name;
     meBox.hidden = false;

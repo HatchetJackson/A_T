@@ -9,7 +9,7 @@ from collections import defaultdict, deque
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from .db import Member, get_db
+from .db import Member, get_db, uses_lodging
 
 # 個人碼字元：去掉容易混淆的 0/O、1/I/L
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
@@ -131,8 +131,8 @@ def current_member(request: Request, db: Session = Depends(get_db)) -> Member:
 
 
 def current_lodging_member(member: Member = Depends(current_member)) -> Member:
-    """住宿功能：接送駕駛（helper）不能使用。"""
-    if member.role == "helper":
+    """住宿功能：接送駕駛（helper）不能使用，除非管理員、社長、副社長幫他開放。"""
+    if not uses_lodging(member):
         raise HTTPException(status_code=403, detail="接送駕駛不需要使用住宿功能 / Lodging is not available for helper drivers")
     return member
 

@@ -43,7 +43,8 @@ function navSections(session) {
     if (m) {
         const helper = m.role === "helper";
         sections.push({ zh: "一般功能", en: "General", items: helper
-            ? ["messages", "transport", "notices", "phonebook", "guideHelper"]
+            ? (m.uses_lodging ? ["messages", "lodging", "transport", "notices", "phonebook", "guideHelper"]
+                : ["messages", "transport", "notices", "phonebook", "guideHelper"])
             : ["messages", "lodging", "transport", "notices", "phonebook", "guideMember"] });
         if (m.is_driver && !helper) sections.push({ zh: "駕駛", en: "Driver", items: ["driving", "guideDriver"] });
         if (helper) sections.push({ zh: "駕駛", en: "Driver", items: ["driving", "guideDriver"] });

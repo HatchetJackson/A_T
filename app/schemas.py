@@ -365,3 +365,7 @@ class PhoneIn(BaseModel):
     phone: str = Field(default="", max_length=24)
 
     _p = field_validator("phone")(classmethod(lambda cls, v: phone_number(v)))
+
+
+class HelperLodgingUpdate(BaseModel):
+    enabled: bool

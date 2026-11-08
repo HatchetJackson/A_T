@@ -126,3 +126,31 @@ def test_pwa_assets():
     csp = c.get("/").headers["content-security-policy"]
     assert "manifest-src 'self'" in csp and "worker-src 'self'" in csp
     assert c.get("/.env").status_code == 404 and c.get("/../app/config.py").status_code == 404
+
+
+def test_helper_lodging_toggle(admin):
+    made = {c["name"]: c for c in admin.post("/api/admin/members/bulk", json={"names": ["HL_Helper", "HL_Pres", "HL_Lodge"]}).json()["created"]}
+    ids = {n: c["id"] for n, c in made.items()}
+    admin.post(f"/api/admin/members/{ids['HL_Helper']}/role", json={"role": "helper"})
+    admin.post(f"/api/admin/members/{ids['HL_Pres']}/positions", json={"officer": "president"})
+    admin.post(f"/api/admin/members/{ids['HL_Lodge']}/positions", json={"officer": "", "lodging_manager": True})
+    h = login(made["HL_Helper"]["id"], made["HL_Helper"]["code"])
+    pres = login(made["HL_Pres"]["id"], made["HL_Pres"]["code"])
+    lodge = login(made["HL_Lodge"]["id"], made["HL_Lodge"]["code"])
+    assert h.get("/api/attendance").status_code == 403
+    assert h.get("/api/session").json()["member"]["uses_lodging"] is False
+    # 住宿負責人不能開放；社長可以
+    assert lodge.post(f"/api/officers/{ids['HL_Helper']}/helper-lodging", json={"enabled": True}).status_code == 403
+    assert pres.post(f"/api/officers/{ids['HL_Pres']}/helper-lodging", json={"enabled": True}).status_code == 422
+    assert pres.post(f"/api/officers/{ids['HL_Helper']}/helper-lodging", json={"enabled": True}).status_code == 200
+    assert h.get("/api/session").json()["member"]["uses_lodging"] is True
+    dates = h.get("/api/attendance").json()["dates"]
+    entries = [{"date_id": d["id"], "mode": "group" if d["lodging"] else "day_trip"} for d in dates]
+    assert h.put("/api/attendance", json={"entries": entries}).status_code == 200
+    ov = admin.get("/api/admin/overview").json()
+    assert next(m for m in ov["members"] if m["name"] == "HL_Helper")["uses_lodging"] is True
+    assert any(r["name"] == "HL_Helper" for r in admin.get("/api/payments").json()["rows"])
+    # 關閉：出席清除，不再出現在付款名單
+    assert admin.post(f"/api/officers/{ids['HL_Helper']}/helper-lodging", json={"enabled": False}).status_code == 200
+    assert h.get("/api/attendance").status_code == 403
+    assert not any(r["name"] == "HL_Helper" for r in admin.get("/api/payments").json()["rows"])

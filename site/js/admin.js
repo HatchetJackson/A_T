@@ -87,7 +87,7 @@ function renderSettings() {
     document.getElementById("hotelMapUrl").value = s.hotel_map_url || "";
     const payer = document.getElementById("lodgingPayer");
     payer.replaceChildren(el("option", { value: "", text: "尚未指定" }));
-    for (const m of state.members.filter((x) => x.role !== "helper")) {
+    for (const m of state.members.filter((x) => x.uses_lodging)) {
         payer.append(el("option", { value: String(m.id), text: m.name, selected: m.id === s.lodging_payer_id }));
     }
 }
@@ -277,7 +277,7 @@ function renderDayPanel(d) {
         panel.append(el("h3", null, [formatDay(d.day), " ",
             el("span", { className: d.lodging ? "night-tag" : "date-sub", text: d.lodging ? "當晚住宿" : "不需住宿" })]));
         // 接送駕駛不填住宿出席，不算未填寫
-        const unfilledList = state.members.filter((m) => m.role !== "helper" && !(String(d.id) in m.attendance));
+        const unfilledList = state.members.filter((m) => m.uses_lodging && !(String(d.id) in m.attendance));
         // 出賽球員人數：去掉教練與領隊
         const going = state.members.filter((m) => ["group", "self", "day_trip"].includes(m.attendance[String(d.id)])
             && !m.not_playing.includes(d.id));  // 只住宿、不去比賽的人不算
@@ -413,7 +413,7 @@ function renderAdminRoom(room, d, list, groupMembers) {
 function placeholderForm(room) {
     const label = el("input", { maxLength: 30, value: "假人", "aria-label": "假人名稱" });
     const payer = el("select", { "aria-label": "這個床位由誰付" }, [el("option", { value: "", text: "不指定誰付" })]);
-    for (const m of state.members.filter((x) => x.role !== "helper")) payer.append(el("option", { value: String(m.id), text: m.name + " 付" }));
+    for (const m of state.members.filter((x) => x.uses_lodging)) payer.append(el("option", { value: String(m.id), text: m.name + " 付" }));
     const add = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "加入假人" });
     add.addEventListener("click", () => {
         const name = label.value.trim() || "假人";
@@ -430,7 +430,7 @@ const openAdminLists = {};
 
 function statPanel(d, defs) {
     const key = String(d.id);
-    const people = state.members.filter((m) => m.role !== "helper");
+    const people = state.members.filter((m) => m.uses_lodging);
     const modeOf = (m) => m.attendance[key];
     const lists = {
         group: people.filter((m) => modeOf(m) === "group"),

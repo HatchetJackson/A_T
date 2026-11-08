@@ -4,7 +4,7 @@ from datetime import timedelta
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from .db import (AppSettings, Assignment, Attendance, CompetitionDate, Member,
+from .db import (lodging_member_filter, AppSettings, Assignment, Attendance, CompetitionDate, Member,
                  Room, RoomPlaceholder, RoomType)
 
 
@@ -111,7 +111,7 @@ def mode_lists(db: Session, date_id: int) -> dict:
     """每種出席方式的名單（含未填寫），讓大家互相確認。"""
     lists = {"group": [], "self": [], "day_trip": [], "absent": [], "unfilled": [], "not_playing": []}
     rows = {a.member_id: a for a in db.scalars(select(Attendance).where(Attendance.date_id == date_id))}
-    for m in db.scalars(select(Member).where(Member.role != "helper").order_by(Member.name)):
+    for m in db.scalars(select(Member).where(lodging_member_filter()).order_by(Member.name)):
         a = rows.get(m.id)
         lists[a.mode if a else "unfilled"].append(m.name)
         if a and not a.plays:
@@ -182,7 +182,7 @@ def payment_rows(db: Session) -> list[dict]:
     costs = member_costs(db)
     payer_id = settings(db).lodging_payer_id
     rows = []
-    for m in db.scalars(select(Member).where(Member.role != "helper").order_by(Member.name)):
+    for m in db.scalars(select(Member).where(lodging_member_filter()).order_by(Member.name)):
         c = costs.get(m.id, {"total": 0, "nights": []})
         rows.append({"member_id": m.id, "name": m.name, "total": c["total"], "nights": c["nights"],
                      "paid": m.paid, "paid_amount": m.paid_amount, "is_payer": m.id == payer_id,

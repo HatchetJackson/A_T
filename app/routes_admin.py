@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from . import services as sv
 from . import history as hs
 from . import transport as tp
-from .db import (Assignment, Attendance, Car, CarLeg, CarMeet, CompetitionDate, MatchInfo, Member,
+from .db import (uses_lodging, Assignment, Attendance, Car, CarLeg, CarMeet, CompetitionDate, MatchInfo, Member,
                  MinibusDay, MinibusLeg, Room, RoomPlaceholder, RoomType, TransportChoice, DriverApplication, get_db)
 from .schemas import (DateRangeCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
                       RoomTypeCreate, RoomTypePrice, SettingsUpdate, PositionsUpdate,
@@ -38,11 +38,11 @@ def overview(db: Session = Depends(get_db)):
                      "hotel_address": s.hotel_address, "hotel_phone": s.hotel_phone,
                      "hotel_map_url": s.hotel_map_url, "lodging_payer_id": s.lodging_payer_id},
         "dates": [{"id": d.id, "day": d.day.isoformat(), "lodging": d.id in lodging,
-                   "counts": sv.date_counts(db, d.id, sum(1 for m in members if m.role != "helper")),
+                   "counts": sv.date_counts(db, d.id, sum(1 for m in members if uses_lodging(m))),
                    "rooms": sv.rooms_with_occupants(db, d.id)} for d in ds],
         "members": [{"id": m.id, "name": m.name, "submitted": m.submitted, "officer": m.officer,
                      "lodging_manager": m.lodging_manager, "transport_manager": m.transport_manager,
-                     "role": m.role, "not_playing": rest.get(m.id, []),
+                     "role": m.role, "uses_lodging": uses_lodging(m), "not_playing": rest.get(m.id, []),
                      "attendance": att.get(m.id, {})} for m in members],
         "room_types": [{"id": t.id, "name": t.name, "capacity": t.capacity, "price": t.price,
                         "color": type_ids.index(t.id)}
@@ -54,7 +54,7 @@ def overview(db: Session = Depends(get_db)):
 def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)):
     s = sv.settings(db)
     payer = db.get(Member, body.lodging_payer_id) if body.lodging_payer_id is not None else None
-    if body.lodging_payer_id is not None and (payer is None or payer.role == "helper"):
+    if body.lodging_payer_id is not None and (payer is None or not uses_lodging(payer)):
         raise HTTPException(status_code=422, detail="代墊人必須是社團成員")
     s.phase, s.hotel_name, s.hotel_address, s.hotel_phone, s.hotel_map_url = (
         body.phase, body.hotel_name, body.hotel_address, body.hotel_phone, body.hotel_map_url)
@@ -204,6 +204,9 @@ def set_role(member_id: int, body: RoleUpdate, db: Session = Depends(get_db)):
     m = db.get(Member, member_id)
     if m is None:
         raise HTTPException(status_code=404, detail="找不到成員")
+    if body.role == "helper" and m.role != "helper":
+        # 改成接送駕駛時，如果他已經填過出席或住進房間，先保留住宿功能，避免資料從名單和分攤中消失
+        m.helper_lodging = db.scalar(select(Attendance.id).where(Attendance.member_id == m.id).limit(1)) is not None
     m.role = body.role
     db.commit()
     return {"ok": True}
@@ -333,7 +336,7 @@ def add_placeholder(body: PlaceholderIn, request: Request, db: Session = Depends
         raise HTTPException(status_code=404, detail="找不到房間")
     if body.payer_id is not None:
         payer = db.get(Member, body.payer_id)
-        if payer is None or payer.role == "helper":
+        if payer is None or not uses_lodging(payer):
             raise HTTPException(status_code=404, detail="找不到要付這個床位的成員")
     if sv.room_used(db, room.id) >= db.get(RoomType, room.room_type_id).capacity:
         raise HTTPException(status_code=409, detail="這間房已滿，不能再加入假人")

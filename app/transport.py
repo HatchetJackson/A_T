@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from . import notify as nt
 from . import services as sv
-from .db import (LEGS, SHORT_LEGS, CarMeet, Attendance, Car, CarLeg, Member, MinibusDay, MinibusLeg,
+from .db import (lodging_member_filter, LEGS, SHORT_LEGS, CarMeet, Attendance, Car, CarLeg, Member, MinibusDay, MinibusLeg,
                  TransportChoice)
 
 STAY_MODES = ("group", "self")
@@ -67,7 +67,7 @@ def not_going_names(db: Session, date_id: int) -> list[str]:
     """當天沒有去比賽的人（沒去、只住宿、未填寫）。"""
     rows = {a.member_id: a for a in db.scalars(select(Attendance).where(Attendance.date_id == date_id))}
     out = []
-    for m in db.scalars(select(Member).where(Member.role != "helper").order_by(Member.name)):
+    for m in db.scalars(select(Member).where(lodging_member_filter()).order_by(Member.name)):
         a = rows.get(m.id)
         if a is None or a.mode not in ATTEND_MODES or not a.plays:
             out.append(m.name)
