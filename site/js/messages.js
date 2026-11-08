@@ -24,7 +24,92 @@ async function init() {
         document.getElementById("meBox").hidden = false;
     }
     document.getElementById("main").hidden = false;
+    if (session.member && !session.is_admin) renderPush();  // 管理員不收推播
     await load();
+}
+
+/* ---------- 推播通知：每台裝置各自開啟 ---------- */
+async function renderPush() {
+    const card = document.getElementById("pushCard");
+    const body = document.getElementById("pushBody");
+    let cfg;
+    try { cfg = await Api.get("api/push/config"); } catch { return; }
+    if (!cfg.enabled) return;  // 伺服器還沒設定推播金鑰：不顯示
+    card.hidden = false;
+    body.replaceChildren();
+    const note = (zh, en) => el("p", { className: "small" }, [bi(zh, en)]);
+    if (!pushSupported()) {
+        body.append(isIos() && !isStandalone()
+            ? note("iPhone／iPad 要先用 Safari「分享」→「加入主畫面」，再從主畫面的圖示打開，才能開啟推播（需要 iOS 16.4 以上）。",
+                "On iPhone/iPad, add this site to your Home Screen first, then open it from there.")
+            : note("這個瀏覽器不支援推播通知。", "This browser does not support push notifications."));
+        return;
+    }
+    if (Notification.permission === "denied") {
+        body.append(note("你已封鎖這個網站的通知。要開啟請到手機或瀏覽器的「設定 → 通知」允許「暨大足球系統」，再回到這頁。",
+            "Notifications are blocked. Allow them in your device or browser settings, then come back."));
+        return;
+    }
+    const sub = await pushDeviceSubscription();
+    let on = false;
+    if (sub) {
+        try { on = (await Api.post("api/push/claim", { endpoint: sub.endpoint })).mine; } catch { on = false; }
+    }
+    const preview = el("input", { type: "checkbox", checked: cfg.preview });
+    preview.addEventListener("change", async () => {
+        try {
+            await Api.put("api/push/preview", { preview: preview.checked });
+            showToast(preview.checked ? "鎖定畫面會顯示發送人與內容" : "鎖定畫面只顯示「你有一則新通知」");
+        } catch (error) { showToast(error.message); preview.checked = !preview.checked; }
+    });
+    const previewRow = el("label", { className: "toggle small" }, [preview,
+        " 在鎖定畫面顯示發送人與內容（預設只顯示「你有一則新的○○通知」，旁人看不到內容） ",
+        el("span", { className: "en", text: "Show sender and text on the lock screen" })]);
+    if (on) {
+        const test = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "傳送測試通知 Test" });
+        test.addEventListener("click", async () => {
+            try {
+                const r = await Api.post("api/push/test");
+                showToast("已送出到 " + r.sent + " 台裝置，請看看有沒有跳出通知");
+            } catch (error) { showToast(error.message); }
+        });
+        const off = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "在這台裝置關閉" });
+        off.addEventListener("click", async () => {
+            try {
+                await Api.post("api/push/unsubscribe", { endpoint: sub.endpoint });
+                await sub.unsubscribe();
+                showToast("已關閉這台裝置的推播");
+            } catch (error) { showToast(error.message); }
+            renderPush();
+        });
+        body.append(el("p", { className: "push-status is-on" }, ["✅ 這台裝置已開啟推播",
+            el("span", { className: "en", text: "Push is on for this device" })]),
+        el("p", { className: "small muted", text: "有新通知時，即使沒開網站也會收到提醒。其他手機或電腦要各自開啟。" }),
+        previewRow, el("div", { className: "modal-actions" }, [off, test]));
+        return;
+    }
+    const enable = el("button", { type: "button", className: "btn btn-primary", text: "🔔 在這台裝置開啟推播 Enable" });
+    enable.addEventListener("click", async () => {
+        enable.disabled = true;
+        try {
+            const perm = await Notification.requestPermission();
+            if (perm !== "granted") { showToast("沒有允許通知，推播未開啟"); renderPush(); return; }
+            const reg = await navigator.serviceWorker.ready;
+            const key = urlBase64ToUint8Array(cfg.public_key);
+            let s = await reg.pushManager.getSubscription();
+            if (s) await s.unsubscribe().catch(() => null);  // 金鑰更換過或屬於別人：重新訂閱
+            s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+            await Api.post("api/push/subscribe", s.toJSON());
+            showToast("已開啟推播 Push enabled");
+        } catch (error) {
+            showToast(error.message || "開啟失敗，請再試一次");
+        }
+        renderPush();
+    });
+    if (isIos() && !isStandalone()) body.append(note("iPhone／iPad 請先加入主畫面，並從主畫面的圖示打開。", "On iPhone, add to Home Screen first."));
+    body.append(el("p", { className: "small" }, [bi("開啟後，有新的私訊、回覆、集合通知、公告或系統通知時，手機會直接跳出提醒，不用打開網站。每台裝置要各自開啟。",
+        "Get alerts for new messages even when the site is closed. Enable on each device.")]),
+    el("div", { className: "modal-actions" }, [enable]));
 }
 
 /* 未讀訊息不會自動變成已讀：看完後按「標為已讀」或「全部標為已讀」。 */

@@ -8,7 +8,7 @@
  */
 "use strict";
 
-const VERSION = "16.2";
+const VERSION = "17.0";
 const SHELL = "shell-" + VERSION;   // 頁面、CSS、JS、圖示
 const DATA = "data-v1";            // 白名單 API 的最後一次成功回應
 
@@ -44,6 +44,35 @@ self.addEventListener("activate", (event) => {
             if (key !== SHELL && key !== DATA) await caches.delete(key);
         }
         await self.clients.claim();
+    })());
+});
+
+/* ---- 推播（17.0）：伺服器送來的內容已加密，瀏覽器解密後交給這裡顯示 ---- */
+self.addEventListener("push", (event) => {
+    let data = {};
+    try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
+    const title = typeof data.title === "string" ? data.title.slice(0, 60) : "暨大足球系統";
+    const body = typeof data.body === "string" ? data.body.slice(0, 200) : "你有一則新通知";
+    // 只允許開啟本網站的頁面
+    const url = typeof data.url === "string" && /^[a-z0-9-]+\.html$/.test(data.url) ? data.url : "messages.html";
+    event.waitUntil(self.registration.showNotification(title, {
+        body, tag: typeof data.tag === "string" ? data.tag.slice(0, 40) : undefined,
+        icon: "icons/icon-192.png", badge: "icons/favicon-32.png", data: { url }
+    }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+    event.notification.close();
+    const target = new URL(event.notification.data?.url || "messages.html", self.registration.scope).href;
+    event.waitUntil((async () => {
+        const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+        for (const w of wins) {
+            if (w.url.startsWith(self.registration.scope)) {
+                await w.focus();
+                return w.navigate(target).catch(() => null);
+            }
+        }
+        return self.clients.openWindow(target);
     })());
 });
 

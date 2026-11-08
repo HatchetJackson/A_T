@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from . import services as sv
 from . import history as hs
 from . import transport as tp
-from .db import (uses_lodging, Assignment, Attendance, Car, CarLeg, CarMeet, CompetitionDate, MatchInfo, Member,
+from .db import (uses_lodging, PushSubscription, Assignment, Attendance, Car, CarLeg, CarMeet, CompetitionDate, MatchInfo, Member,
                  MinibusDay, MinibusLeg, Room, RoomPlaceholder, RoomType, TransportChoice, DriverApplication, get_db)
 from .schemas import (DateRangeCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
                       RoomTypeCreate, RoomTypePrice, SettingsUpdate, PositionsUpdate,
@@ -166,6 +166,7 @@ def delete_member(member_id: int, db: Session = Depends(get_db)):
         db.execute(delete(CarMeet).where(CarMeet.car_id.in_(car_ids)))
         db.execute(delete(Car).where(Car.id.in_(car_ids)))
     db.execute(delete(DriverApplication).where(DriverApplication.member_id == member_id))
+    db.execute(delete(PushSubscription).where(PushSubscription.member_id == member_id))
     db.execute(update(RoomPlaceholder).where(RoomPlaceholder.payer_id == member_id).values(payer_id=None))
     settings_row = sv.settings(db)
     if settings_row.bus_payer_id == member_id:

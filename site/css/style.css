@@ -712,3 +712,8 @@ body.is-offline #applyCard { pointer-events: none; opacity: .6; }
 .reply-actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
 .reply-actions .muted { margin-right: auto; }
 .pb-why { font-size: .75rem; color: var(--muted); }
+
+/* ---- 推播（17.0） ---- */
+.push-card { border-left: 5px solid #34508f; }
+.push-status { margin: 0; font-weight: 800; }
+.push-status.is-on { color: #2e6b3a; }

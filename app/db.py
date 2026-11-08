@@ -78,6 +78,8 @@ class Member(Base):
     phone: Mapped[str] = mapped_column(String(20), default="")
     # 接送駕駛也要住宿時，由管理員、社長、副社長開放（只對 role == "helper" 有意義）
     helper_lodging: Mapped[bool] = mapped_column(Boolean, default=False)
+    # 推播在鎖定畫面顯示內容（預設只顯示「你有一則新的○○通知」）
+    push_preview: Mapped[bool] = mapped_column(Boolean, default=False)
     bus_paid_amount: Mapped[int] = mapped_column(Integer, default=0)
 
 
@@ -287,6 +289,17 @@ class MessageReaction(Base):
     kind: Mapped[str] = mapped_column(String(10))
 
 
+class PushSubscription(Base):
+    """推播訂閱：一位成員可以有多台裝置。endpoint 是推播服務給這台裝置的網址（每台裝置唯一）。"""
+    __tablename__ = "push_subscriptions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    member_id: Mapped[int] = mapped_column(Integer, index=True)
+    endpoint: Mapped[str] = mapped_column(String(600), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 ADMIN_READER = 0  # 管理員的已讀紀錄用 member_id = 0（管理員不是成員）
 
 
@@ -340,6 +353,7 @@ _ADDED_COLUMNS = {
         "bus_paid_amount": "INTEGER NOT NULL DEFAULT 0",
         "phone": "VARCHAR(20) NOT NULL DEFAULT ''",
         "helper_lodging": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "push_preview": "BOOLEAN NOT NULL DEFAULT FALSE",
         "officer": "VARCHAR(16) NOT NULL DEFAULT ''",
         "lodging_manager": "BOOLEAN NOT NULL DEFAULT FALSE",
         "transport_manager": "BOOLEAN NOT NULL DEFAULT FALSE",

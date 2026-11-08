@@ -382,3 +382,34 @@ class ReplyIn(BaseModel):
 
 class ReactionIn(BaseModel):
     kind: Literal["ok", "question"] | None = None  # None = 取消
+
+
+_B64URL = r"^[A-Za-z0-9_-]+=*$"
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(min_length=20, max_length=200, pattern=_B64URL)
+    auth: str = Field(min_length=8, max_length=100, pattern=_B64URL)
+
+
+class PushSubIn(BaseModel):
+    """瀏覽器 PushSubscription.toJSON() 的內容。endpoint 必須是 https。"""
+    endpoint: str = Field(min_length=20, max_length=600)
+    keys: PushKeys
+
+    @field_validator("endpoint")
+    @classmethod
+    def https_only(cls, v: str) -> str:
+        from urllib.parse import urlsplit
+        u = urlsplit(v)
+        if u.scheme != "https" or not u.hostname or u.username or u.password or any(c.isspace() for c in v):
+            raise ValueError("推播網址格式不正確")
+        return v
+
+
+class PushEndpointIn(BaseModel):
+    endpoint: str = Field(min_length=20, max_length=600)
+
+
+class PushPreviewIn(BaseModel):
+    preview: bool

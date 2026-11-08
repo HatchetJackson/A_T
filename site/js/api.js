@@ -8,6 +8,7 @@ const Api = (() => {
 
     async function request(method, path, body) {
         if (IDENTITY_CHANGES.includes(path)) clearOfflineData();  // 登出、換人、切換模式：清掉離線資料
+        if (path === "api/logout") await pushForgetDevice();  // 登出：這台裝置不再收這個人的推播
         if (method !== "GET" && navigator.onLine === false && path !== "api/logout") {
             const error = new Error("目前離線，無法修改。請連上網路後再試 / You are offline");
             error.status = 0;
@@ -57,6 +58,7 @@ const Api = (() => {
     async function loadSession() {
         const info = await request("GET", "api/session");
         csrfToken = info.csrf;
+        if (info.member && !info.is_admin) pushClaimDevice();  // 不等待：確認這台裝置沒有綁著別人的推播
         return info;
     }
 
@@ -68,6 +70,49 @@ const Api = (() => {
         del: (p) => request("DELETE", p)
     };
 })();
+
+/* ---- 推播通知（17.0） ---- */
+function pushSupported() {
+    return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+
+async function pushDeviceSubscription() {
+    if (!pushSupported()) return null;
+    try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        return reg ? await reg.pushManager.getSubscription() : null;
+    } catch {
+        return null;
+    }
+}
+
+// 每次登入（每個瀏覽器分頁階段一次）確認這台裝置：如果它還綁著別人的推播，伺服器會解除
+async function pushClaimDevice() {
+    try {
+        if (sessionStorage.getItem("pushClaimed")) return;
+        const sub = await pushDeviceSubscription();
+        if (!sub) return;
+        const r = await Api.post("api/push/claim", { endpoint: sub.endpoint });
+        if (!r.mine) await sub.unsubscribe().catch(() => null);
+        sessionStorage.setItem("pushClaimed", "1");
+    } catch { /* 推播只是輔助功能，失敗不影響網站 */ }
+}
+
+async function pushForgetDevice() {
+    try { sessionStorage.removeItem("pushClaimed"); } catch { /* 忽略 */ }
+    try {
+        const sub = await pushDeviceSubscription();
+        if (!sub) return;
+        await Api.post("api/push/unsubscribe", { endpoint: sub.endpoint }).catch(() => null);
+        await sub.unsubscribe().catch(() => null);
+    } catch { /* 忽略 */ }
+}
+
+function urlBase64ToUint8Array(base64) {
+    const pad = "=".repeat((4 - base64.length % 4) % 4);
+    const raw = atob((base64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
 
 /* 名字後面的身分標籤（社長、交通負責人、教練、駕駛…） */
 function tagChips(tags) {
