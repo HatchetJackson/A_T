@@ -740,16 +740,29 @@ function carShape(c, showMeet) {
         [el("span", { className: "seat-k", text: "駕駛" }), c.driver]));
     for (const p of c.passengers) seats.append(el("span", { className: "seat", text: p }));
     for (let i = c.passengers.length; i < c.seats; i++) seats.append(el("span", { className: "seat is-empty", text: "空位" }));
-    const meet = c.meet && (c.meet.time || c.meet.place || c.meet.map_url) ? (c.meet.time || "?") + " · " + (c.meet.place || "?") : "未設定集合";
     return el("div", { className: "car-shape" + (c.driving ? "" : " is-warn") }, [
         el("div", { className: "car-roof", "aria-hidden": "true" }),
         el("div", { className: "car-body" }, [
             el("p", { className: "car-title" }, [c.driver + " 的車", el("span", { className: "car-cap", text: c.passengers.length + "/" + c.seats })]),
             seats,
-            showMeet ? el("p", { className: "car-meet" }, ["集合：" + meet + " ", c.meet ? mapLink(c.meet.map_url, "📍") : null]) : null,
+            showMeet ? carMeet(c.meet) : null,
             c.driving ? null : el("p", { className: "car-warn", text: "⚠ 駕駛這段沒有選自己開車" })
         ]),
         el("div", { className: "car-wheels", "aria-hidden": "true" }, [el("span"), el("span")])
+    ]);
+}
+
+/* 車子底下的集合資訊（17.2）：時間、地點各一行，各自用小方塊包起來 */
+function carMeet(meet) {
+    if (!meet || !(meet.time || meet.place || meet.map_url)) {
+        return el("div", { className: "car-meet" }, [el("p", { className: "meet-chip is-empty", text: "尚未設定集合" })]);
+    }
+    const map = mapLink(meet.map_url, "📍 導航");
+    return el("div", { className: "car-meet" }, [
+        el("p", { className: "meet-chip is-time" }, [el("span", { className: "meet-chip-k", text: "集合時間" }),
+            el("strong", { text: meet.time || "未定" })]),
+        el("p", { className: "meet-chip is-place" }, [el("span", { className: "meet-chip-k", text: "集合地點" }),
+            el("strong", { className: "meet-chip-v", text: meet.place || "未定" }), ...(map ? [map] : [])])
     ]);
 }
 

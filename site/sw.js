@@ -8,7 +8,7 @@
  */
 "use strict";
 
-const VERSION = "17.1";
+const VERSION = "17.2";
 const SHELL = "shell-" + VERSION;   // 頁面、CSS、JS、圖示
 const DATA = "data-v1";            // 白名單 API 的最後一次成功回應
 

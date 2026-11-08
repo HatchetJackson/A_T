@@ -560,7 +560,16 @@ body.sidebar-open .sidebar-backdrop { display: block; }
 .seat.is-driver.is-warn { background: var(--danger); }
 .seat-k { display: block; font-size: .65rem; opacity: .8; }
 .seat.is-empty { background: transparent; border-style: dashed; color: var(--muted); }
-.car-meet, .car-warn { margin: 0; font-size: .78rem; }
+.car-warn { margin: 0; font-size: .78rem; }
+.car-meet { display: grid; gap: 4px; margin-top: 2px; }
+.meet-chip { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; padding: 4px 8px; border-radius: 8px;
+  font-size: .8rem; line-height: 1.35; border: 1px solid #c9dfe9; background: #eaf4f9; }
+.meet-chip.is-place { background: #fff6e6; border-color: #f0dbb0; }
+.meet-chip.is-empty { background: var(--bg); border-style: dashed; border-color: #cfc6bd; color: var(--muted); }
+.meet-chip-k { flex: none; font-size: .7rem; font-weight: 800; color: #fff; background: #2f6f8f; border-radius: 5px; padding: .05rem .35rem; }
+.meet-chip.is-place .meet-chip-k { background: #b7791f; }
+.meet-chip-v { min-width: 0; overflow-wrap: anywhere; }
+.meet-chip .map-link { font-size: .75rem; padding: 0 .5rem; }
 .car-warn { color: var(--danger); font-weight: 700; }
 .car-wheels { position: absolute; left: 14%; right: 14%; bottom: 0; display: flex; justify-content: space-between; }
 .car-wheels span { width: 24px; height: 24px; border-radius: 50%; background: #3b2a20; border: 5px solid #8f8f8f; }
