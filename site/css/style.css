@@ -635,3 +635,15 @@ body.sidebar-open .sidebar-backdrop { display: block; }
 .tag-payer { font-size: .78rem; font-weight: 800; color: #fff; background: #b4532a; border-radius: 6px; padding: .1rem .5rem; }
 tr.is-payer { background: #fff7ee; }
 @media print { .map-link { border: none; background: none; } }
+
+/* ---- 電話簿 ---- */
+.pb-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pb-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+.pb-who { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pb-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.pb-tag { font-size: .72rem; font-weight: 700; border-radius: 6px; padding: .05rem .45rem; background: var(--brand-soft); color: var(--brand); }
+.pb-call { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pb-edit { display: flex; gap: 6px; flex-basis: 100%; }
+.pb-edit input { flex: 1; }
+@media print { .phonebook { display: none !important; } }

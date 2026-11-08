@@ -30,6 +30,11 @@ const GUIDES = {
             { icon: "📋", name: ["注意事項與比賽資訊", "Notes and match info"], where: ["側邊欄 → 注意事項", "Sidebar → Notes"], steps: [
                 ["上方「比賽資訊」每天一張卡片：對手、球衣顏色、比賽時間，以及球員要到場集合的時間。", "Match cards show opponent, jersey, kick-off and assembly time."],
                 ["下方是要帶的東西；勾選框只是幫你自己確認，不會儲存。", "Below is the packing list; checkboxes are not saved."]] },
+            { icon: "📞", name: ["電話簿", "Phone book"], where: ["側邊欄 → 電話簿", "Sidebar → Phone book"], steps: [
+                ["在上方填你的手機號碼（09 開頭 10 碼；國際號碼用 +國碼 開頭），緊急時負責人才聯絡得到你。", "Enter your mobile so organizers can reach you in an emergency."],
+                ["下方列出你可以聯絡的人：社長、副社長；有一起訂房時看得到住宿負責人；駕駛看得到交通負責人。", "You see the officers, plus the lodging or transport manager when relevant."],
+                ["交通安排完畢後，比賽當天與前一天，駕駛和同車乘客看得到彼此的電話，比賽結束後自動看不到。", "Drivers and their passengers see each other’s numbers on match day and the day before."]],
+              warn: [["電話只用在聯絡比賽相關事務，請不要轉傳或截圖外流。", "Use numbers only for team matters; don’t share them."]] },
             { icon: "🔔", name: ["通知", "Messages"], where: ["側邊欄 → 通知（紅色數字是未讀數）", "Sidebar → Messages"], steps: [
                 ["訊息分成：公告（給所有人）、私訊（只給你，包含駕駛發的集合通知）、系統（例如你的車被取消，要重新選擇）。", "Announcements, direct messages (incl. meeting notices) and system notices."],
                 ["每則訊息會標出分類（公告、駕駛群組、私訊、集合通知、住宿通知、交通通知）、發送人的身分（系統、社長、駕駛…），以及你是以什麼身分收到（球員、乘客、駕駛…）；上方可以依分類篩選。", "Each message shows its category, the sender’s role and the role you received it as."],

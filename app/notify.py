@@ -1,11 +1,11 @@
 """系統自動通知：住宿或交通有變動時，通知相關的人（檢視者、駕駛）。
 只依賴資料表，避免和其他模組互相 import。"""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
-from .db import Car, CompetitionDate, Member, Message
+from .db import Car, CompetitionDate, Member, Message, MessageRead
 
 
 def day_text(db: Session, date_id: int | None) -> str:
@@ -43,3 +43,53 @@ def to_managers(db: Session, kind: str, body: str):
 def driver_of(db: Session, car_id: int | None) -> int | None:
     car = db.get(Car, car_id) if car_id else None
     return car.driver_id if car else None
+
+
+# ---- 舊通知自動清理 ----
+RETENTION_DAYS = 180
+TAIPEI = timezone(timedelta(hours=8))  # 台灣沒有日光節約時間，用固定 +8 即可
+
+
+def today_taipei():
+    return datetime.now(TAIPEI).date()
+
+
+def cleanup_old_messages(db: Session, now: datetime | None = None) -> int:
+    """刪除超過 RETENTION_DAYS 天、而且所有該收到的人都已讀的通知（連同已讀紀錄）。
+    還有人沒讀的就保留，不論多舊。回傳刪除的則數。"""
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=RETENTION_DAYS)
+    old = list(db.scalars(select(Message).where(Message.at < cutoff)))
+    if not old:
+        return 0
+    members = set(db.scalars(select(Member.id)))
+    drivers = set(db.scalars(select(Car.driver_id)))
+    old_ids = [m.id for m in old]
+    reads: dict[int, set[int]] = {}
+    for mid, member_id in db.execute(select(MessageRead.message_id, MessageRead.member_id)
+                                     .where(MessageRead.message_id.in_(old_ids))):
+        reads.setdefault(mid, set()).add(member_id)
+    gone = []
+    for m in old:
+        if m.recipient_id is not None:
+            should = {m.recipient_id} & members  # 收件人已刪除就沒有人需要讀
+        else:
+            should = (drivers if m.audience == "drivers" else members) - {m.sender_member_id}
+        if should <= reads.get(m.id, set()):
+            gone.append(m.id)
+    if gone:
+        db.execute(delete(MessageRead).where(MessageRead.message_id.in_(gone)))
+        db.execute(delete(Message).where(Message.id.in_(gone)))
+    return len(gone)
+
+
+def daily_cleanup(db: Session):
+    """一天最多清理一次（網站啟動或有人開頁面時檢查）。"""
+    from . import services as sv
+    s = sv.settings(db)
+    today = today_taipei()
+    if s.messages_cleaned_on == today:
+        return
+    cleanup_old_messages(db)
+    s.messages_cleaned_on = today
+    db.commit()

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>電話簿 Phone book</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/api.js" defer></script>
+  <script src="js/nav.js" defer></script>
+  <script src="js/phonebook.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand">電話簿 <span class="brand-en">Phone book</span></h1>
+      <div class="me" id="meBox" hidden>
+        <span class="me-name" id="meName"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">登出 Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="main" hidden>
+    <section class="card" id="myPhoneCard" aria-labelledby="myPhoneTitle" hidden>
+      <h2 class="section-label" id="myPhoneTitle">我的手機號碼 <span class="en-inline">My phone</span></h2>
+      <form id="myPhoneForm" class="inline-form" novalidate>
+        <label class="field grow"><span>手機 Mobile（09 開頭 10 碼，或 +國碼）</span>
+          <input id="myPhone" type="tel" maxlength="24" autocomplete="tel" placeholder="0912345678 / +81901234567"></label>
+        <button type="submit" class="btn btn-primary">儲存 Save</button>
+      </form>
+      <p class="muted small">你的號碼只有這些人看得到：社長、副社長、教練、領隊、住宿與交通負責人；交通安排完畢後，比賽當天與前一天同車的駕駛或乘客。
+        <span class="en">Only officers, coaches, leaders, managers, and — on match day and the day before — your driver or passengers can see it.</span></p>
+    </section>
+
+    <section class="card phonebook" aria-labelledby="pbTitle">
+      <h2 class="section-label" id="pbTitle">聯絡電話 <span class="en-inline">Contacts</span></h2>
+      <p class="muted small" id="pbNote"></p>
+      <div id="pbList"></div>
+    </section>
+  </main>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+</body>
+</html>

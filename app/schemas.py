@@ -348,3 +348,20 @@ class PlaceholderIn(BaseModel):
     def clean_label(cls, v: str) -> str:
         v = _clean(v)
         return v or "假人"
+
+
+def phone_number(v: str) -> str:
+    """台灣手機 09xxxxxxxx，或國際格式 +國碼號碼（給國際學生）；空白、連字號會先去掉。"""
+    import re
+    v = re.sub(r"[\s\-()]", "", v or "")
+    if not v:
+        return ""
+    if re.fullmatch(r"09\d{8}", v) or re.fullmatch(r"\+[1-9]\d{7,14}", v):
+        return v
+    raise ValueError("手機號碼格式：09 開頭共 10 碼，或 +國碼 開頭（例如 +81901234567）")
+
+
+class PhoneIn(BaseModel):
+    phone: str = Field(default="", max_length=24)
+
+    _p = field_validator("phone")(classmethod(lambda cls, v: phone_number(v)))

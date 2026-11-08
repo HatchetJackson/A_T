@@ -37,6 +37,7 @@ class AppSettings(Base):
     origin_name: Mapped[str] = mapped_column(String(30), default="學校")
     transport_locked: Mapped[bool] = mapped_column(Boolean, default=False)
     bus_payer_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    messages_cleaned_on: Mapped[date | None] = mapped_column(Date, nullable=True)  # 最後一次清理舊通知的日期
     bus_enabled: Mapped[bool] = mapped_column(Boolean, default=False)  # 這次有沒有訂小巴
     notices_seeded: Mapped[bool] = mapped_column(Boolean, default=False)  # 只放一次預設注意事項
     viewers_migrated: Mapped[bool] = mapped_column(Boolean, default=False)  # 舊「檢視者」已轉成負責人
@@ -73,6 +74,8 @@ class Member(Base):
     transport_manager: Mapped[bool] = mapped_column(Boolean, default=False)
     # 小巴費付款狀態（與住宿費分開管理）
     bus_paid: Mapped[bool] = mapped_column(Boolean, default=False)
+    # 手機號碼（電話簿）：誰看得到由 phonebook.py 依身分與搭車關係決定
+    phone: Mapped[str] = mapped_column(String(20), default="")
     bus_paid_amount: Mapped[int] = mapped_column(Integer, default=0)
 
 
@@ -306,6 +309,7 @@ _ADDED_COLUMNS = {
         "role": "VARCHAR(16) NOT NULL DEFAULT 'player'",
         "bus_paid": "BOOLEAN NOT NULL DEFAULT FALSE",
         "bus_paid_amount": "INTEGER NOT NULL DEFAULT 0",
+        "phone": "VARCHAR(20) NOT NULL DEFAULT ''",
         "officer": "VARCHAR(16) NOT NULL DEFAULT ''",
         "lodging_manager": "BOOLEAN NOT NULL DEFAULT FALSE",
         "transport_manager": "BOOLEAN NOT NULL DEFAULT FALSE",
@@ -320,6 +324,7 @@ _ADDED_COLUMNS = {
         "fare_long": "INTEGER NOT NULL DEFAULT 0",
         "fare_short": "INTEGER NOT NULL DEFAULT 0",
         "hotel_map_url": "VARCHAR(300) NOT NULL DEFAULT ''",
+        "messages_cleaned_on": "DATE",
         "lodging_payer_id": "INTEGER",
     },
     "car_meets": {"map_url": "VARCHAR(300) NOT NULL DEFAULT ''"},
@@ -346,9 +351,26 @@ def _upgrade_schema():
                     conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
 
 
+# 版本 15.1：常用查詢的索引（名稱與欄位是固定字串，不是使用者輸入）
+_INDEXES = {
+    "ix_messages_recipient": "messages (recipient_id)",
+    "ix_messages_at": "messages (at)",
+    "ix_messages_sender_member": "messages (sender_member_id)",
+    "ix_message_reads_member": "message_reads (member_id)",
+    "ix_transport_choices_member": "transport_choices (member_id)",
+}
+
+
+def _ensure_indexes():
+    with engine.begin() as conn:
+        for name, target in _INDEXES.items():
+            conn.execute(text(f"CREATE INDEX IF NOT EXISTS {name} ON {target}"))
+
+
 def init_db():
     Base.metadata.create_all(engine)
     _upgrade_schema()
+    _ensure_indexes()
     with SessionLocal() as db:
         if db.get(AppSettings, 1) is None:
             db.add(AppSettings(id=1))
@@ -360,6 +382,8 @@ def init_db():
                 db.add(NoticeSection(position=i, title=title, audience=audience, body=body))
             s.notices_seeded = True
             db.commit()
+        from . import notify as nt
+        nt.daily_cleanup(db)
         if not s.viewers_migrated:
             # 「檢視者」身分取消：原本的檢視者改為同時擔任住宿負責人與交通負責人，權限不中斷
             for m in db.scalars(select(Member).where(Member.is_viewer.is_(True))):

@@ -9,6 +9,7 @@ const NAV_ITEMS = {
     lodging: { href: "./", zh: "住宿", en: "Lodging", icon: "🛏" },
     transport: { href: "transport.html", zh: "交通", en: "Transport", icon: "🚐" },
     notices: { href: "notices.html", zh: "注意事項", en: "Notes", icon: "📋" },
+    phonebook: { href: "phonebook.html", zh: "電話簿", en: "Phone book", icon: "📞" },
     messages: { href: "messages.html", zh: "通知", en: "Messages", icon: "🔔" },
     payments: { href: "payments.html", zh: "住宿費", en: "Lodging fees", icon: "💰" },
     lodgingManage: { href: "admin.html", zh: "住宿管理", en: "Lodging admin", icon: "🏨" },
@@ -42,8 +43,8 @@ function navSections(session) {
     if (m) {
         const helper = m.role === "helper";
         sections.push({ zh: "一般功能", en: "General", items: helper
-            ? ["messages", "transport", "notices", "guideHelper"]
-            : ["messages", "lodging", "transport", "notices", "guideMember"] });
+            ? ["messages", "transport", "notices", "phonebook", "guideHelper"]
+            : ["messages", "lodging", "transport", "notices", "phonebook", "guideMember"] });
         if (m.is_driver && !helper) sections.push({ zh: "駕駛", en: "Driver", items: ["driving", "guideDriver"] });
         if (helper) sections.push({ zh: "駕駛", en: "Driver", items: ["driving", "guideDriver"] });
         if (m.role === "coach" || m.role === "leader") {
@@ -61,7 +62,7 @@ function navSections(session) {
         }
     }
     if (session.is_admin) {
-        sections.push({ zh: "管理員", en: "Admin", items: ["admin", "messages", "assign", "transportManage", "payments", "history", "roster", "notices"] });
+        sections.push({ zh: "管理員", en: "Admin", items: ["admin", "messages", "assign", "transportManage", "payments", "history", "roster", "notices", "phonebook"] });
     }
     // 同一個功能只出現一次（例如社長兼住宿負責人時，住宿付款管理只列在社長區塊）
     const seen = new Set();

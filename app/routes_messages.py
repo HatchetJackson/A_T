@@ -12,7 +12,7 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -145,12 +145,15 @@ def inbox(request: Request, db: Session = Depends(get_db)):
 @router.get("/unread")
 def unread_count(request: Request, db: Session = Depends(get_db)):
     is_admin, member = _who(request, db)
+    nt.daily_cleanup(db)  # 每天最多一次：刪除超過 180 天且大家都已讀的通知
     if member is None:
         return {"count": 0}
-    read = set(db.scalars(select(MessageRead.message_id).where(MessageRead.member_id == member.id)))
-    ids = db.scalars(_visible(db, member, False).where(or_(Message.sender_member_id.is_(None),
-                                                            Message.sender_member_id != member.id)))
-    return {"count": sum(1 for m in ids if m.id not in read)}
+    # 直接讓資料庫計算：看得到、不是自己發的、而且沒有已讀紀錄
+    unread = (_visible(db, member, False)
+              .outerjoin(MessageRead, (MessageRead.message_id == Message.id) & (MessageRead.member_id == member.id))
+              .where(MessageRead.id.is_(None),
+                     or_(Message.sender_member_id.is_(None), Message.sender_member_id != member.id)))
+    return {"count": db.scalar(select(func.count()).select_from(unread.subquery()))}
 
 
 @router.post("/read")
@@ -159,10 +162,11 @@ def mark_read(request: Request, db: Session = Depends(get_db)):
     is_admin, member = _who(request, db)
     if member is None:
         return {"ok": True}
-    read = set(db.scalars(select(MessageRead.message_id).where(MessageRead.member_id == member.id)))
-    for m in db.scalars(_visible(db, member, False)):
-        if m.id not in read:
-            db.add(MessageRead(message_id=m.id, member_id=member.id))
+    unread = (_visible(db, member, False)
+              .outerjoin(MessageRead, (MessageRead.message_id == Message.id) & (MessageRead.member_id == member.id))
+              .where(MessageRead.id.is_(None)))
+    for m in db.scalars(unread):
+        db.add(MessageRead(message_id=m.id, member_id=member.id))
     try:
         db.commit()
     except IntegrityError:
