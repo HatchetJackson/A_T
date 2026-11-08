@@ -64,7 +64,10 @@ function renderCompose() {
     if (r.drivers) to.append(el("option", { value: "@drivers", text: "🚗 所有駕駛 All drivers" }));
     if (r.one && msgData.members.length) {
         const group = el("optgroup", { label: "個人 One person" });
-        for (const m of msgData.members) group.append(el("option", { value: String(m.id), text: m.name }));
+        // 收件人名字後面附上特殊身分，方便找到要發給誰（例如「Hua（社長・交通負責人・駕駛）」）
+        for (const m of msgData.members) {
+            group.append(el("option", { value: String(m.id), text: m.name + (m.tags.length ? "（" + m.tags.join("・") + "）" : "") }));
+        }
         to.append(group);
     }
     if ([...to.options].some((o) => o.value === prev)) to.value = prev;
@@ -109,17 +112,15 @@ function messageCard(m) {
     const when = (t.getMonth() + 1) + "/" + t.getDate() + " " + String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
     const cat = msgData.categories[m.category] || m.category;
     // 發送人：身分 + 名字 + 身分標籤；收件人：名字 + 身分標籤
-    // 有名字的發送人：名字後面接身分標籤（沒有特殊身分時顯示他的身分，例如球員）；系統、管理員則顯示一個深色標籤
-    const from = m.sender_name
-        ? el("span", { className: "msg-from" }, [el("strong", { text: m.sender_name }),
-            tagChips(m.sender_tags.length ? m.sender_tags : [m.sender_role])])
-        : el("span", { className: "msg-from" }, [
-            el("span", { className: "role-chip from-" + (m.sender_role === "系統" ? "system" : "person"), text: m.sender_role || "—" })]);
+    // 發送人：發送時的身分 + 名字（系統通知沒有名字）
+    const from = el("span", { className: "msg-from" }, [
+        el("span", { className: "role-chip from-" + (m.sender_role === "系統" ? "system" : "person"), text: m.sender_role || "—" }),
+        m.sender_name ? el("strong", { text: m.sender_name }) : null]);
     const card = el("article", { className: "card msg msg-cat-" + m.category + (m.unread ? " is-unread" : "") }, [
         el("div", { className: "msg-head" }, [
             el("span", { className: "msg-tag", text: cat + " " + (CAT_EN[m.category] || "") }),
             from,
-            el("span", { className: "msg-to" }, [el("span", { className: "muted small", text: "→ " + m.to }), tagChips(m.to_tags)]),
+            el("span", { className: "muted small", text: "→ " + m.to }),
             m.unread ? el("span", { className: "msg-new", text: "新 New" }) : null,
             el("span", { className: "msg-time", text: when })
         ]),
