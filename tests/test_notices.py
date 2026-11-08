@@ -23,7 +23,11 @@ def test_notices_and_roster(admin):
     # 一般成員不能編輯；檢視者可以
     new = {"sections": [{"title": "集合時間 Meeting time", "audience": "all", "body": "7:00 校門口\n\n  帶水壺  "}]}
     assert cs["N_Player"].put("/api/notices", json=new).status_code == 403
+    # 版本 16.2.1：住宿、交通負責人不能編輯；只有社長、副社長與管理員可以
     admin.post(f"/api/admin/members/{made['N_Viewer']['id']}/positions", json={"officer": "", "lodging_manager": True, "transport_manager": True})
+    assert cs["N_Viewer"].get("/api/notices").json()["can_edit"] is False
+    assert cs["N_Viewer"].put("/api/notices", json=new).status_code == 403
+    admin.post(f"/api/admin/members/{made['N_Viewer']['id']}/positions", json={"officer": "vice_president"})
     assert cs["N_Viewer"].get("/api/notices").json()["can_edit"] is True
     assert cs["N_Viewer"].put("/api/notices", json=new).status_code == 200
     r = cs["N_Player"].get("/api/notices").json()

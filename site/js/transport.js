@@ -451,36 +451,147 @@ function renderReceive(view) {
     return box;
 }
 
+/* ---------- 路段設定（駕駛自己、交通負責人共用） ----------
+ * 每天分成去程／回程，每一段附上「給誰用」的說明與需要的人數；沒人需要的路段預設收起來。
+ * 「依自己的行程勾選」一鍵勾好駕駛本人要走的路段；儲存前檢查可能誤勾的情況。 */
+const DEPART_LEGS = ["to_venue", "lodging_to_venue", "origin_to_lodging"];
+const RETURN_LEGS = ["to_lodging", "to_home", "lodging_to_origin"];
+
+function legHints(labels) {
+    const origin = labels.to_venue.zh.split(" → ")[0];
+    return {
+        to_venue: "當天從" + origin + "出發去比賽（前一晚沒住旅館的人）",
+        lodging_to_venue: "前一晚住旅館，早上從旅館去比賽",
+        origin_to_lodging: "只給「當天不比賽、直接去住宿處」的人（不經過比賽場地）",
+        to_lodging: "比賽結束後一起去住宿處（當晚住旅館的人）",
+        to_home: "比賽結束後直接回" + origin + "（當晚不住旅館的人）",
+        lodging_to_origin: "前一晚住旅館、當天不比賽，直接從旅館回" + origin
+    };
+}
+
+/* opts：dates、labels、selected（Set "dateId|leg"）、demand（{dateId:{leg:n}}）、riders（Map key→人數）、
+ *       own（Set 駕駛本人需要的段）、who（"你" 或駕駛名字）、locked */
+function legEditor(opts) {
+    const { dates, labels, demand, riders, own, who, locked } = opts;
+    const selected = new Set(opts.selected);
+    const hints = legHints(labels);
+    const box = el("div", { className: "leg-editor" });
+    const need = (did, leg) => (demand[did] || demand[String(did)] || {})[leg] || 0;
+
+    function render() {
+        box.replaceChildren();
+        for (const d of dates) {
+            const mine = [...DEPART_LEGS, ...RETURN_LEGS].filter((l) => own.has(d.id + "|" + l));
+            const day = el("section", { className: "leg-day" }, [
+                el("div", { className: "leg-day-head" }, [
+                    el("strong", { text: formatDay(d.day) }),
+                    el("span", { className: "muted small", text: mine.length
+                        ? who + "這天的行程：" + mine.map((l) => labels[l].zh).join("、")
+                        : who + "這天沒有需要的路段（沒去比賽）" })])
+            ]);
+            for (const [title, legs] of [["去程 Departure", DEPART_LEGS], ["回程 Return", RETURN_LEGS]]) {
+                const rows = [];
+                const idle = [];
+                for (const leg of legs) {
+                    const key = d.id + "|" + leg;
+                    const n = need(d.id, leg);
+                    const r = riders.get(key) || 0;
+                    const row = legRow(d, leg, key, n, r);
+                    (n > 0 || selected.has(key) || r > 0 ? rows : idle).push(row);
+                }
+                const group = el("div", { className: "leg-group" }, [el("p", { className: "leg-group-title", text: title }), ...rows]);
+                if (!rows.length) group.append(el("p", { className: "muted small", text: "這天沒有人需要" + title.split(" ")[0] }));
+                if (idle.length) {
+                    group.append(collapsible("其他 " + idle.length + " 段（沒有人需要）", "", el("div", null, idle), "leg-idle"));
+                }
+                day.append(group);
+            }
+            box.append(day);
+        }
+    }
+
+    function legRow(d, leg, key, n, r) {
+        const cb = el("input", { type: "checkbox", checked: selected.has(key), disabled: locked || r > 0,
+            "aria-label": formatDay(d.day) + " " + labels[leg].zh });
+        cb.addEventListener("change", () => { if (cb.checked) selected.add(key); else selected.delete(key); });
+        return el("label", { className: "leg-row" + (n === 0 ? " is-idle" : "") + (own.has(key) ? " is-own" : "") }, [
+            cb,
+            el("span", { className: "leg-text" }, [
+                el("span", { className: "leg-name", text: labels[leg].zh }),
+                el("span", { className: "leg-hint", text: hints[leg] })]),
+            el("span", { className: "leg-badges" }, [
+                el("span", { className: "leg-need" + (n ? "" : " is-zero"), text: n ? "需要 " + n + " 人" : "沒人需要" }),
+                own.has(key) ? el("span", { className: "leg-own", text: who === "你" ? "你的行程" : "駕駛行程" }) : null,
+                r > 0 ? el("span", { className: "leg-riders", text: "已有 " + r + " 位乘客" }) : null])
+        ]);
+    }
+
+    render();
+    return {
+        node: box,
+        keys: () => [...selected],
+        useOwn() {
+            selected.clear();
+            for (const k of own) selected.add(k);
+            for (const [k, r] of riders) if (r > 0) selected.add(k);  // 已有乘客的段保留
+            render();
+        },
+        // 儲存前檢查可能誤勾的情況（只提醒，不禁止）
+        warnings() {
+            const out = [];
+            for (const d of dates) {
+                const on = (l) => selected.has(d.id + "|" + l);
+                const day = formatDay(d.day);
+                if (on("to_venue") && on("origin_to_lodging")) {
+                    out.push(day + "：同時勾了兩段都從" + labels.to_venue.zh.split(" → ")[0] + "出發的路段（去比賽場地、去住宿處），通常只會走其中一段。");
+                }
+                for (const legs of [DEPART_LEGS, RETURN_LEGS]) {
+                    const ownLeg = legs.find((l) => own.has(d.id + "|" + l));
+                    for (const l of legs) {
+                        if (ownLeg && on(l) && l !== ownLeg) {
+                            out.push(day + "：「" + labels[l].zh + "」跟" + who + "自己當天的「" + labels[ownLeg].zh + "」不同路線，時間可能衝突。");
+                        }
+                    }
+                }
+                for (const l of [...DEPART_LEGS, ...RETURN_LEGS]) {
+                    if (on(l) && need(d.id, l) === 0 && !(riders.get(d.id + "|" + l) > 0)) {
+                        out.push(day + "：「" + labels[l].zh + "」目前沒有人需要。");
+                    }
+                }
+            }
+            return out;
+        }
+    };
+}
+
+function confirmLegWarnings(editor) {
+    const w = editor.warnings();
+    return !w.length || confirm("請確認以下路段：\n\n・" + w.join("\n・") + "\n\n確定要這樣儲存嗎？");
+}
+
 /* 駕駛自己設定可載人數與可搭乘的路段。已有乘客的路段不能取消（後端也會檢查）。 */
 function renderMyCarEditor(view) {
-    const legs = Object.keys(view.labels);
     const onMap = new Map(view.my_drives.map((t) => [t.date_id + "|" + t.leg, t.passengers.length]));
     const maxRiders = Math.max(0, ...view.my_drives.map((t) => t.passengers.length));
     const seats = el("input", { type: "number", min: Math.max(1, maxRiders), max: 12, value: String(view.my_car.seats),
         className: "price-input", "aria-label": "可載乘客數 Seats" });
-    const checks = [];
-    const tbody = el("tbody");
-    for (const d of view.dates) {
-        const cells = legs.map((leg) => {
-            const k = d.id + "|" + leg;
-            const riders = onMap.get(k) || 0;
-            const cb = el("input", { type: "checkbox", checked: onMap.has(k), disabled: view.locked || riders > 0,
-                dataset: { date: String(d.id), leg }, "aria-label": formatDay(d.day) + " " + view.labels[leg].zh });
-            if (riders > 0) cb.title = "已有 " + riders + " 位乘客，不能取消";
-            checks.push(cb);
-            return el("td", { className: "center" }, [cb, riders > 0 ? el("span", { className: "t-meta", text: riders + " 人" }) : null]);
-        });
-        tbody.append(el("tr", null, [el("td", { text: formatDay(d.day) }), ...cells]));
-    }
+    const own = new Set(view.dates.flatMap((d) => d.legs.filter((l) => l.needed).map((l) => d.id + "|" + l.leg)));
+    // 新駕駛還沒設定任何路段：先依自己的行程勾好，確認後再儲存
+    const fresh = onMap.size === 0;
+    const editor = legEditor({ dates: view.dates, labels: view.labels, selected: fresh ? own : new Set(onMap.keys()),
+        demand: view.leg_demand, riders: onMap, own, who: "你", locked: view.locked });
+    const useOwn = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "依我自己的行程勾選", disabled: view.locked });
+    useOwn.addEventListener("click", () => editor.useOwn());
     const save = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "儲存 Save", disabled: view.locked });
     save.addEventListener("click", async () => {
         const n = Number(seats.value);
         if (!Number.isInteger(n) || n < 1 || n > 12) { showToast("可載人數請填 1–12 / Seats must be 1–12"); return; }
         if (n < maxRiders) { showToast("人數不能少於目前乘客數 " + maxRiders + " / Seats cannot be fewer than passengers"); return; }
+        if (!confirmLegWarnings(editor)) return;
         try {
             await Api.put("api/transport/my-car", {
                 seats: n,
-                legs: checks.filter((x) => x.checked).map((x) => ({ date_id: Number(x.dataset.date), leg: x.dataset.leg }))
+                legs: editor.keys().map((k) => { const [did, leg] = k.split("|"); return { date_id: Number(did), leg }; })
             });
             showToast("已更新 Updated");
         } catch (error) {
@@ -488,14 +599,13 @@ function renderMyCarEditor(view) {
         }
         await loadDriving();
     });
-    return el("details", { className: "t-more my-car-edit" }, [
+    return el("details", { className: "t-more my-car-edit", open: fresh && !view.locked }, [
         el("summary", null, ["設定我的車", el("span", { className: "en-inline", text: "Set up my car" })]),
-        el("p", { className: "small" }, [bi("勾選你可以載人的日期與路段（就算你當天沒去比賽也可以）。勾選後，你自己這一段的交通會自動設成「自己開車」。已有乘客的路段不能取消。",
-            "Tick the legs you can drive. Your own transport on those legs becomes “I'm driving”. Legs with passengers cannot be removed.")]),
-        el("div", { className: "inline-form" }, [el("label", { className: "field" }, [el("span", { text: "可載乘客數 Seats" }), seats])]),
-        el("div", { className: "table-wrap" }, [el("table", { className: "data-table t-grid" }, [
-            el("thead", null, [el("tr", null, [el("th", { text: "日期 Date" }), ...legs.map((leg) => el("th", null, [view.labels[leg].zh, el("span", { className: "en", text: view.labels[leg].en })]))])]),
-            tbody])]),
+        el("p", { className: "small" }, [bi("勾選你可以載人的路段（就算你當天沒去比賽也可以）。大部分駕駛載人的路線就是自己要走的路線，可以按「依我自己的行程勾選」。勾選後，你自己這一段的交通會自動設成「自己開車」；已有乘客的路段不能取消。",
+            "Tick the legs you can drive — usually the same as your own trip. Legs with passengers cannot be removed.")]),
+        fresh && !view.locked ? el("p", { className: "notice small", text: "已先依你自己的行程勾好，確認後按「儲存」。" }) : null,
+        el("div", { className: "inline-form" }, [el("label", { className: "field" }, [el("span", { text: "可載乘客數 Seats" }), seats]), useOwn]),
+        editor.node,
         view.locked ? el("p", { className: "notice small" }, [bi("交通已安排完畢，路段不能修改；需要調整請聯絡交通負責人。", "Transport is arranged. Contact the transport manager.")]) : null,
         el("div", { className: "modal-actions" }, [save])
     ]);
@@ -689,25 +799,22 @@ function renderCars() {
     list.replaceChildren();
     for (const car of manageData.cars) {
         const seats = el("input", { type: "number", min: 1, max: 12, value: String(car.seats), className: "price-input", "aria-label": "可載乘客數" });
-        const on = new Set(car.legs.map((x) => x.date_id + "|" + x.leg));
-        const checks = [];
-        const tbody = el("tbody");
-        for (const d of manageData.dates) {
-            const cells = manageData.legs.map((leg) => {
-                const cb = el("input", { type: "checkbox", checked: on.has(d.id + "|" + leg), dataset: { date: String(d.id), leg },
-                    "aria-label": formatDay(d.day) + " " + manageData.labels[leg].zh });
-                checks.push(cb);
-                return el("td", { className: "center" }, [cb]);
-            });
-            tbody.append(el("tr", null, [el("td", { text: formatDay(d.day) }), ...cells]));
-        }
+        const own = new Set(car.driver_needs.map((x) => x.date_id + "|" + x.leg));
+        const riders = new Map(Object.entries(car.riders));
+        const fresh = car.legs.length === 0;
+        const editor = legEditor({ dates: manageData.dates, labels: manageData.labels,
+            selected: fresh ? own : new Set(car.legs.map((x) => x.date_id + "|" + x.leg)),
+            demand: manageData.leg_demand, riders, own, who: car.driver, locked: false });
+        const useOwn = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "依駕駛自己的行程勾選" });
+        useOwn.addEventListener("click", () => editor.useOwn());
         const save = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "儲存這台車" });
         save.addEventListener("click", () => {
             const s = Number(seats.value);
             if (!Number.isInteger(s) || s < 1 || s > 12) { showToast("可載乘客數請填 1–12"); return; }
+            if (!confirmLegWarnings(editor)) return;
             manageAct(() => Api.put("api/transport/manage/cars/" + car.id, {
                 seats: s,
-                legs: checks.filter((x) => x.checked).map((x) => ({ date_id: Number(x.dataset.date), leg: x.dataset.leg }))
+                legs: editor.keys().map((k) => { const [did, leg] = k.split("|"); return { date_id: Number(did), leg }; })
             }), "已更新 " + car.driver + " 的車");
         });
         const del = el("button", { type: "button", className: "btn btn-danger btn-sm", text: "移除駕駛" });
@@ -716,10 +823,9 @@ function renderCars() {
                 manageAct(() => Api.del("api/transport/manage/cars/" + car.id), "已移除");
         });
         list.append(collapsible(car.driver + " 的車（" + car.seats + " 人座，" + car.legs.length + " 段）", "", el("div", { className: "car-card" }, [
-            el("div", { className: "inline-form" }, [el("label", { className: "field" }, [el("span", { text: "可載乘客數" }), seats])]),
-            el("p", { className: "small muted", text: "勾選可搭乘的日期與路段（駕駛本人需要的段會自動設成「自己開車」）：" }),
-            el("div", { className: "table-wrap" }, [el("table", { className: "data-table t-grid" }, [
-                el("thead", null, [el("tr", null, [el("th", { text: "日期" }), ...legHeaderCells()])]), tbody])]),
+            el("div", { className: "inline-form" }, [el("label", { className: "field" }, [el("span", { text: "可載乘客數" }), seats]), useOwn]),
+            fresh ? el("p", { className: "notice small", text: "這台車還沒有路段，已先依駕駛自己的行程勾好，確認後按「儲存這台車」。" }) : null,
+            editor.node,
             el("div", { className: "modal-actions" }, [del, save])
         ]), "car-fold"));
     }

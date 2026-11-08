@@ -221,6 +221,7 @@ current_lodging_manager = manager_dependency("lodging")
 current_transport_manager = manager_dependency("transport")
 current_officer = manager_dependency("officer")
 current_any_manager = manager_dependency(None)
+current_notice_editor = manager_dependency("officer")  # 注意事項與比賽資訊：社長、副社長（管理員一律可以）
 # 查看住宿費／交通費（唯讀）：負責人本人或社長、副社長
 current_lodging_fee_viewer = manager_dependency(("lodging", "officer"))
 current_transport_fee_viewer = manager_dependency(("transport", "officer"))

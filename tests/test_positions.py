@@ -49,8 +49,9 @@ def test_positions_and_permissions(admin):
     assert cs["P_Trans"].get("/api/history?kind=room").status_code == 403
     assert sorted(cs["P_Lodge"].get("/api/history").json()["kinds"]) == ["attendance", "room"]
     assert cs["P_Player"].get("/api/history").status_code == 403
-    # 注意事項：任何負責人都能編輯
-    assert cs["P_Trans"].get("/api/notices").json()["can_edit"] is True
+    # 注意事項：只有社長、副社長（與管理員）能編輯，負責人不行
+    assert cs["P_Trans"].get("/api/notices").json()["can_edit"] is False
+    assert cs["P_Pres"].get("/api/notices").json()["can_edit"] is True
     assert cs["P_Player"].get("/api/notices").json()["can_edit"] is False
     # 發訊息：負責人可以，署名帶職位
     assert cs["P_Lodge"].post("/api/messages", json={"body": "請繳住宿費"}).status_code == 403

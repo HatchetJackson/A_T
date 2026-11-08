@@ -55,10 +55,10 @@ function navSections(session) {
                 items: ["assign", "payments", "transportFees", "history", "roster", "editNotices", "guideOfficer"] });
         }
         if (m.lodging_manager) {
-            sections.push({ zh: "住宿負責人", en: "Lodging manager", items: ["lodgingManage", "payments", "history", "roster", "editNotices", "guideLodging"] });
+            sections.push({ zh: "住宿負責人", en: "Lodging manager", items: ["lodgingManage", "payments", "history", "roster", "guideLodging"] });
         }
         if (m.transport_manager) {
-            sections.push({ zh: "交通負責人", en: "Transport manager", items: ["transportManage", "history", "editNotices", "guideTransport"] });
+            sections.push({ zh: "交通負責人", en: "Transport manager", items: ["transportManage", "history", "guideTransport"] });
         }
     }
     if (session.is_admin) {

@@ -666,3 +666,27 @@ body.is-offline .btn-primary:not(.offline-ok), body.is-offline .btn-danger { opa
 .offline-links { display: grid; gap: 8px; width: 100%; max-width: 420px; }
 body.is-offline .t-options, body.is-offline .meet-editor, body.is-offline .match-editor, body.is-offline .my-car-edit,
 body.is-offline #applyCard { pointer-events: none; opacity: .6; }
+.stats.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 560px) { .stats.cols-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---- 路段設定（16.2.1） ---- */
+.leg-editor { display: grid; gap: 12px; }
+.leg-day { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface); display: grid; gap: 8px; }
+.leg-day-head { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; }
+.leg-group { display: grid; gap: 6px; }
+.leg-group-title { margin: 0; font-size: .78rem; font-weight: 800; color: var(--brand); }
+.leg-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: start; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--bg); cursor: pointer; }
+.leg-row input { margin-top: .2rem; }
+.leg-row.is-own { border-color: #e4b48f; background: #fff3e6; }
+.leg-row.is-idle { opacity: .65; }
+.leg-text { display: grid; gap: 2px; }
+.leg-name { font-weight: 700; }
+.leg-hint { font-size: .8rem; color: var(--muted); }
+.leg-badges { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px; }
+.leg-need, .leg-own, .leg-riders { font-size: .72rem; font-weight: 800; border-radius: 6px; padding: .05rem .45rem; }
+.leg-need { background: #e1eff6; color: #2f6f8f; }
+.leg-need.is-zero { background: var(--bg); color: var(--muted); border: 1px dashed var(--line); }
+.leg-own { background: #fbe6d6; color: #b4532a; }
+.leg-riders { background: #e3f1e5; color: #2e6b3a; }
+.leg-idle { font-size: .85rem; }

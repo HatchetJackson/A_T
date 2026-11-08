@@ -305,20 +305,10 @@ function renderDayPanel(d) {
                 (restNames.length ? " · 只住宿不比賽：" + restNames.join("、") : "") })]));
         panel.append(roster);
         if (!d.lodging) {
-            panel.append(el("div", { className: "stats cols-3" }, [
-                stat(c.group + c.self + c.day_trip, "會去", true), stat(c.absent, "沒有去"), stat(c.unfilled, "未填寫")
-            ]));
-            if (unfilledList.length) panel.append(el("p", { className: "small" }, ["未填寫：", unfilledList.map((m) => m.name).join("、")]));
+            panel.append(statPanel(d, [["going", "會去"], ["absent", "沒有去"], ["unfilled", "未填寫"]]));
             return panel;
         }
-        panel.append(el("div", { className: "stats" }, [
-            stat(c.group, "一起訂", true), stat(c.self, "自己訂"), stat(c.day_trip, "當日返回"), stat(c.unfilled, "未填寫")
-        ]));
-
-        // 未填寫名單：只有管理員看得到，方便催人
-        if (unfilledList.length) {
-            panel.append(el("p", { className: "small" }, ["未填寫：", unfilledList.map((m) => m.name).join("、")]));
-        }
+        panel.append(statPanel(d, [["group", "一起訂"], ["self", "自己訂"], ["day_trip", "當日返回"], ["absent", "沒有去"], ["unfilled", "未填寫"]]));
         const groupMembers = state.members.filter((m) => m.attendance[String(d.id)] === "group");
         const assigned = new Set(d.rooms.flatMap((r) => r.occupants.map((o) => o.member_id)));
         const notAssigned = groupMembers.filter((m) => !assigned.has(m.id));
@@ -434,6 +424,72 @@ function placeholderForm(room) {
         el("p", { className: "small muted", text: "有人臨時不去、但已付了原本的住宿費時使用：假人占一個床位，房內其他人每人分攤的金額不變。選「誰付」會把這個床位的費用算在他身上。" }),
         el("div", { className: "assign-row" }, [label, payer, add])]), "placeholder-fold");
 }
+
+/* 可點的統計方塊：點了顯示名單（和成員的住宿頁一樣）；一起訂名單標出已選房／未選房 */
+const openAdminLists = {};
+
+function statPanel(d, defs) {
+    const key = String(d.id);
+    const people = state.members.filter((m) => m.role !== "helper");
+    const modeOf = (m) => m.attendance[key];
+    const lists = {
+        group: people.filter((m) => modeOf(m) === "group"),
+        self: people.filter((m) => modeOf(m) === "self"),
+        day_trip: people.filter((m) => modeOf(m) === "day_trip"),
+        absent: people.filter((m) => modeOf(m) === "absent"),
+        unfilled: people.filter((m) => modeOf(m) === undefined)
+    };
+    lists.going = [...lists.group, ...lists.self, ...lists.day_trip];
+    const roomed = new Set(d.rooms.flatMap((r) => r.occupants.map((o) => o.member_id)));
+    const grid = el("div", { className: "stats" + (defs.length === 3 ? " cols-3" : " cols-5") });
+    const panel = el("div", { className: "list-panel", hidden: true });
+
+    function show(which) {
+        for (const b of grid.querySelectorAll("button")) {
+            const active = b.dataset.key === which;
+            b.classList.toggle("is-active", active);
+            b.setAttribute("aria-expanded", String(active));
+        }
+        panel.replaceChildren();
+        panel.hidden = !which;
+        if (!which) return;
+        const label = defs.find((x) => x[0] === which)[1];
+        const list = lists[which];
+        panel.append(el("p", { className: "list-title", text: label + "（" + list.length + "）" }));
+        if (!list.length) { panel.append(el("p", { className: "muted small", text: "沒有人" })); return; }
+        const markRooms = which === "group" && state.settings.phase !== "planning";
+        if (markRooms) {
+            const waiting = list.filter((m) => !roomed.has(m.id)).length;
+            panel.append(el("p", { className: "room-legend" }, [
+                el("span", { className: "legend-dot is-roomed" }), "已選房 " + (list.length - waiting),
+                el("span", { className: "legend-dot is-unroomed" }), "未選房 " + waiting]));
+        }
+        const ul = el("ul", { className: "name-list" });
+        for (const m of list) {
+            const cls = markRooms ? (roomed.has(m.id) ? "is-roomed" : "is-unroomed") : "";
+            ul.append(el("li", { className: cls }, [m.name,
+                m.role !== "player" ? el("span", { className: "staff-tag", text: ROLE_TAG[m.role] || m.role }) : null,
+                m.not_playing.includes(d.id) ? el("span", { className: "staff-tag rest-tag", text: "只住宿" }) : null,
+                markRooms && !roomed.has(m.id) ? el("span", { className: "unroomed-tag", text: "未選房" }) : null]));
+        }
+        panel.append(ul);
+    }
+
+    defs.forEach(([k, label], i) => {
+        const btn = el("button", { type: "button", className: "stat" + (i === 0 ? " is-main" : ""), dataset: { key: k } },
+            [el("span", { className: "stat-num", text: String(lists[k].length) }), el("span", { className: "stat-label", text: label })]);
+        btn.setAttribute("aria-expanded", "false");
+        btn.addEventListener("click", () => {
+            openAdminLists[key] = openAdminLists[key] === k ? null : k;
+            show(openAdminLists[key]);
+        });
+        grid.append(btn);
+    });
+    show(openAdminLists[key] || null);
+    return el("div", null, [grid, panel]);
+}
+
+const ROLE_TAG = { coach: "教練", leader: "領隊", companion: "隨行", helper: "接送駕駛" };
 
 function stat(num, label, isMain) {
     return el("div", { className: "stat" + (isMain ? " is-main" : "") },

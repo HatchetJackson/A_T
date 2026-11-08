@@ -161,6 +161,7 @@ def build_view(db: Session, member: Member) -> dict:
         "my_car": {"id": my_car.id, "seats": my_car.seats} if my_car else None,
         "application": _application_of(db, member.id) if not my_car else None,
         "meet_legs": list(tp.MEET_LEGS),
+        "leg_demand": leg_demand(req),
         "fares": {"long": s.fare_long, "short": s.fare_short},
         "dates": days,
         "costs": {
@@ -479,7 +480,11 @@ def overview(db: Session = Depends(get_db)):
                                   "legs": [leg for leg in LEGS if (d.id, leg) in bus_legs]},
                       "undecided": sorted(set(undecided))})
     cars = [{"id": c.id, "driver_id": c.driver_id, "driver": names[c.driver_id], "seats": c.seats,
-             "legs": [{"date_id": dl, "leg": lg} for (cid, dl, lg) in sorted(car_legs) if cid == c.id]}
+             "legs": [{"date_id": dl, "leg": lg} for (cid, dl, lg) in sorted(car_legs) if cid == c.id],
+             # 駕駛自己需要的路段（給「依駕駛自己的行程勾選」用）
+             "driver_needs": [{"date_id": did, "leg": lg} for did, legs in req.get(c.driver_id, {}).items() for lg in legs],
+             # 已有乘客的路段（取消會讓乘客要重選，提醒用）
+             "riders": _rider_counts(choices, c.id)}
             for c in db.scalars(select(Car).order_by(Car.id))]
     return {
         "settings": {"origin_name": s.origin_name, "transport_locked": s.transport_locked,
@@ -496,9 +501,29 @@ def overview(db: Session = Depends(get_db)):
                          for a in db.scalars(select(DriverApplication).where(DriverApplication.status == "pending")
                                              .order_by(DriverApplication.id))],
         "board": arrangement_board(db, choices, req, names),
+        "leg_demand": leg_demand(req),
         "meet_legs": list(tp.MEET_LEGS),
         **fee_data(db, choices, names, members),
     }
+
+
+def _rider_counts(choices, car_id: int) -> dict:
+    out: dict[str, int] = {}
+    for x in choices:
+        if x.kind == "car" and x.car_id == car_id:
+            out[f"{x.date_id}|{x.leg}"] = out.get(f"{x.date_id}|{x.leg}", 0) + 1
+    return out
+
+
+def leg_demand(req) -> dict:
+    """{date_id: {leg: 需要這段的人數}}：讓駕駛與交通負責人知道哪些路段有人需要。"""
+    out: dict[int, dict[str, int]] = {}
+    for per in req.values():
+        for did, legs in per.items():
+            for leg in legs:
+                out.setdefault(did, {}).setdefault(leg, 0)
+                out[did][leg] += 1
+    return out
 
 
 def fee_data(db: Session, choices=None, names=None, members=None) -> dict:

@@ -76,7 +76,9 @@ const GUIDES = {
                 ["按「通知乘客」會把集合資訊私訊給這一段搭你車的所有乘客（會先自動儲存）。", "“Notify” sends the meeting info to this leg’s passengers."]],
               tips: [["乘客在交通頁也看得到你設定的集合資訊；改了時間地點記得再通知一次。", "Passengers also see it on their Transport page; notify again after changes."]] },
             { icon: "🔧", name: ["設定我的車", "My car"], where: ["我的開車行程 → 設定我的車", "My driving → Set up my car"], steps: [
-                ["修改可載乘客數，勾選可以載人的日期與路段（就算你當天沒去比賽也可以，例如晚上接送）。", "Set seats and tick the legs you can drive, even on days you don’t compete."]],
+                ["修改可載乘客數，勾選可以載人的日期與路段（就算你當天沒去比賽也可以，例如晚上接送）。", "Set seats and tick the legs you can drive, even on days you don’t compete."],
+                ["每天分成去程、回程，每一段下面寫著是給誰用的，旁邊是目前需要的人數。大部分情況按「依我自己的行程勾選」就對了，例如從學校去比賽、比完去旅館，就是「學校 → 比賽場地」加「比賽場地 → 住宿處」。", "Usually just press “match my own trip”."],
+                ["「學校 → 住宿處」只給當天不比賽、直接去旅館的人，不是「最後會到住宿處」的意思。", "“School → Lodging” is only for people who skip the match that day."]],
               warn: [["已有乘客的路段不能取消，人數也不能少於乘客數；安排完畢後路段不能再改，請聯絡交通負責人。", "Legs with passengers can’t be removed; after arrangement, contact the transport manager."]] },
             { icon: "💰", name: ["可以收到的車資", "Fares you receive"], where: ["我的開車行程 → 我可以收到的車資", "My driving"], steps: [
                 ["列出每位乘客要付你多少，點「明細」看每一趟。車資（遠程／近程）由交通負責人統一設定，請直接向乘客收取。", "What each passenger owes you; fares are set by the transport manager."]] }
@@ -139,6 +141,7 @@ const GUIDES = {
                 ["設定出發地名稱與車資：遠程（學校 ↔ 比賽場地、學校 ↔ 住宿處）、近程（住宿處 ↔ 比賽場地），所有駕駛同一價格。", "Set the origin and the long/short fares."],
                 ["小巴：開關「這次有訂小巴」、選代墊人，每天填價格、人數上限（0 為不限）與有開的路段。", "Minibus: on/off, payer, daily price, capacity and legs."],
                 ["駕駛：選成員並填可載人數，點開那台車勾選可搭乘的路段；駕駛本人需要的路段會自動設成「自己開車」。", "Drivers: add a member, set seats and legs; the driver is set to “I'm driving”."],
+                ["路段分成去程、回程，每一段寫著是給誰用的、目前有幾人需要；通常按「依駕駛自己的行程勾選」再補勾額外的接送就好。勾到可能有誤的路段（例如同一天兩段都從學校出發）儲存時會提醒。", "Each leg shows who it is for and how many need it; use “match the driver’s own trip” first."],
                 ["成員送出開車申請時你會收到通知，分頁上會出現紅色數字；在「開車申請」按「核准」就會用他填的人數建立車輛，按「不核准」他會收到通知。", "Approve or reject driver applications at the top of the tab."]] },
             { icon: "🚗", name: ["車輛安排", "Arrangement"], where: ["交通管理 → 🚗 車輛安排", "Transport admin → Arrangement"], steps: [
                 ["每天每一段把每台車畫成車子：駕駛、乘客與空位一目了然；右側列出小巴、自行前往、未選擇，以及當天沒去的人。", "Each car shows the driver, passengers and empty seats; others are listed on the right."],
