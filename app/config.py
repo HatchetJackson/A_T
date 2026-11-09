@@ -5,12 +5,20 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-APP_ENV = os.getenv("APP_ENV", "development")
+import re
+
+APP_ENV = os.getenv("APP_ENV", "development").strip()
+if APP_ENV not in ("development", "production", "demo"):
+    raise RuntimeError("APP_ENV 只能是 development、production 或 demo")
 IS_PROD = APP_ENV == "production"
+# 示範環境（17.4）：在自己的筆電上執行、透過學校反向代理給老師看；只使用虛構資料
+IS_DEMO = APP_ENV == "demo"
+# 正式與示範環境都會被別人連線，安全設定一樣嚴格（例如關閉 API 文件、必須有真正的 SECRET_KEY）
+HARDENED = IS_PROD or IS_DEMO
 
 SECRET_KEY = os.getenv("SECRET_KEY", "")
-if IS_PROD and (not SECRET_KEY or SECRET_KEY == "change-me" or len(SECRET_KEY) < 32):
-    raise RuntimeError("正式環境必須設定長度至少 32 的 SECRET_KEY")
+if HARDENED and (not SECRET_KEY or SECRET_KEY == "change-me" or len(SECRET_KEY) < 32):
+    raise RuntimeError(f"{APP_ENV} 環境必須設定長度至少 32 的 SECRET_KEY")
 if not SECRET_KEY:
     SECRET_KEY = "dev-only-insecure-key-do-not-use-in-production"
 
@@ -25,6 +33,11 @@ def _normalize_db_url(url: str) -> str:
 
 
 DATABASE_URL = _normalize_db_url(os.getenv("DATABASE_URL", "").strip()) or "sqlite:///./local.db"
+if IS_DEMO:
+    # 示範環境刻意「不讀」DATABASE_URL：避免 .env 裡的 Neon 正式資料庫網址被拿來示範
+    DATABASE_URL = os.getenv("DEMO_DATABASE_URL", "").strip() or "sqlite:///./demo.db"
+    if not DATABASE_URL.startswith("sqlite:///"):
+        raise RuntimeError("示範環境只能使用本機 SQLite（DEMO_DATABASE_URL 必須是 sqlite:///...）")
 if IS_PROD and DATABASE_URL.startswith("sqlite"):
     # Render 免費方案的檔案系統不保證保存，正式環境禁止使用 SQLite
     raise RuntimeError("正式環境必須設定 DATABASE_URL（Neon Postgres）")
@@ -38,3 +51,20 @@ VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "").strip()
 VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "").strip()
 VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "").strip()  # 例如 mailto:you@example.com
 PUSH_ENABLED = bool(VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY and VAPID_SUBJECT)
+
+# ---- 示範環境（17.4）----
+# 老師看到的網址是 https://<DEMO_HOST>/<DEMO_STUDENT_ID>/ ；學號只放在 .env
+DEMO_STUDENT_ID = os.getenv("DEMO_STUDENT_ID", "").strip()
+DEMO_HOST = os.getenv("DEMO_HOST", "demo.wke.csie.ncnu.edu.tw").strip().lower()
+DEMO_MY_NAME = os.getenv("DEMO_MY_NAME", "").strip()  # 選填：示範資料裡社長的名字
+PUBLIC_BASE_URL = ""
+DEMO_COOKIE_PATH = "/"
+if IS_DEMO:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{3,20}", DEMO_STUDENT_ID):
+        raise RuntimeError("示範環境必須在 .env 設定 DEMO_STUDENT_ID（學號，英數字）")
+    if not re.fullmatch(r"[a-z0-9.-]{3,100}", DEMO_HOST):
+        raise RuntimeError("DEMO_HOST 格式不正確")
+    if len(DEMO_MY_NAME) > 30:
+        raise RuntimeError("DEMO_MY_NAME 最多 30 字")
+    PUBLIC_BASE_URL = f"https://{DEMO_HOST}/{DEMO_STUDENT_ID}/"
+    DEMO_COOKIE_PATH = f"/{DEMO_STUDENT_ID}/"

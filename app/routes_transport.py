@@ -581,7 +581,9 @@ def arrangement_board(db: Session, choices, req, names) -> list:
                 car = cars[cid]
                 leg_cars.append({
                     "car_id": cid, "driver": names[car.driver_id], "seats": car.seats,
-                    "driving": any(c.kind == "drive" and c.car_id == cid for c in here),
+                    # 和駕駛自己的頁面同一規則：駕駛本人不需要這段（例如接送駕駛專程來載）也算在開（17.4 修正）
+                    "driving": leg not in req.get(car.driver_id, {}).get(d.id, [])
+                    or any(c.kind == "drive" and c.car_id == cid for c in here),
                     "passengers": sorted(names[c.member_id] for c in here if c.kind == "car" and c.car_id == cid),
                     "meet": meets.get((cid, d.id, leg)),
                 })

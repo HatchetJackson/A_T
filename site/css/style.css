@@ -753,3 +753,14 @@ body.is-offline #applyCard { pointer-events: none; opacity: .6; }
 .push-card { border-left: 5px solid #34508f; }
 .push-status { margin: 0; font-weight: 800; }
 .push-status.is-on { color: #2e6b3a; }
+
+/* 示範環境（17.4） */
+.demo-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px;
+  padding: 6px 16px; background: repeating-linear-gradient(135deg, #3b2a20 0 14px, #46332a 14px 28px); color: #fff; font-size: .85rem; position: relative; z-index: 60; }
+.demo-bar-text { margin: 0; display: flex; flex-wrap: wrap; gap: .2rem .6rem; align-items: baseline; }
+.demo-bar-text strong { background: #f4b740; color: #3b2a20; border-radius: 5px; padding: 0 .45rem; letter-spacing: .04em; }
+.demo-switch { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.demo-switch[hidden] { display: none; }
+.demo-switch-label { opacity: .85; white-space: nowrap; }
+.demo-select { min-width: 0; max-width: 62vw; padding: 3px 6px; border-radius: 6px; border: 1px solid #c9b6a6; font: inherit; font-size: .82rem; }
+.demo-go { white-space: nowrap; flex: none; background: #f4b740; color: #3b2a20; border: 0; font-weight: 800; }

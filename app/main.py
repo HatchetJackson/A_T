@@ -9,7 +9,8 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from . import push  # noqa: F401  註冊「寫入後送推播」的事件
 from . import routes_admin, routes_auth, routes_member, routes_history, routes_messages, routes_notices, routes_officers, routes_payments, routes_phonebook, routes_push, routes_transport
-from .config import IS_PROD, SECRET_KEY
+from . import demo
+from .config import HARDENED, IS_DEMO, IS_PROD, SECRET_KEY
 from .db import init_db
 
 SITE_DIR = Path(__file__).resolve().parent.parent / "site"
@@ -18,16 +19,21 @@ SITE_DIR = Path(__file__).resolve().parent.parent / "site"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    if IS_DEMO:
+        demo.check_demo_database()  # 示範環境只能開在虛構資料上
     yield
 
 
-# 正式環境關閉自動 API 文件，減少對外暴露的資訊
-app = FastAPI(lifespan=lifespan, docs_url=None if IS_PROD else "/docs",
-              redoc_url=None, openapi_url=None if IS_PROD else "/openapi.json")
+# 正式與示範環境關閉自動 API 文件，減少對外暴露的資訊
+app = FastAPI(lifespan=lifespan, docs_url=None if HARDENED else "/docs",
+              redoc_url=None, openapi_url=None if HARDENED else "/openapi.json")
 
 # Session cookie：HttpOnly（JS 讀不到）、SameSite=Lax、正式環境僅限 HTTPS
 app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, session_cookie="lodging_session",
                    max_age=60 * 60 * 24 * 14, same_site="lax", https_only=IS_PROD)
+if IS_DEMO:
+    # 示範環境：經過學校代理的請求，session cookie 限定在 /<學號>/ 並加上 Secure（見 app/demo.py）
+    app.add_middleware(demo.ProxyCookieMiddleware)
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; "
@@ -75,6 +81,7 @@ app.include_router(routes_push.router)
 app.include_router(routes_history.router)
 app.include_router(routes_messages.router)
 app.include_router(routes_officers.router)
+app.include_router(demo.router)  # 示範身分切換：非示範環境一律回 404（見 demo.demo_only）
 
 
 class SiteStaticFiles(StaticFiles):

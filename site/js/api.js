@@ -49,6 +49,7 @@ const Api = (() => {
             error.status = response.status;
             throw error;
         }
+        if (path === "api/session" && data && data.demo) mountDemoBar(data);  // 17.4 示範環境
         return data;
     }
 
@@ -364,4 +365,62 @@ async function promptInstall() {
     } else {
         showToast("請在瀏覽器選單中選「安裝應用程式」或「加入主畫面」。");
     }
+}
+
+/* ---- 示範環境（17.4）：頁面最上方的橫幅與身分切換 ----
+ * 只有後端回報 demo 時才出現；切換身分的 API 在非示範環境一律 404。 */
+let demoIdentities = null;
+
+async function mountDemoBar(session) {
+    const current = session.is_admin ? "admin" : session.member ? String(session.member.id) : "";
+    let bar = document.getElementById("demoBar");
+    if (bar && session.demo_operator && !bar.querySelector("select option[value='admin']")) {
+        bar.remove();  // 剛取得切換權限：重新建立
+        bar = null;
+    }
+    if (bar) {
+        const select = bar.querySelector("select");
+        if (select && current) select.value = current;
+        return;
+    }
+    const select = el("select", { className: "demo-select", "aria-label": "切換示範身分 Switch demo identity" },
+        [el("option", { value: "", text: "選擇身分…" })]);
+    const go = el("button", { type: "button", className: "btn btn-sm demo-go", text: "切換" });
+    bar = el("div", { className: "demo-bar", id: "demoBar", role: "note" }, [
+        el("p", { className: "demo-bar-text" }, [el("strong", { text: "示範環境 DEMO" }),
+            el("span", { text: "所有姓名、電話與資料皆為虛構" })]),
+        el("div", { className: "demo-switch" }, [el("span", { className: "demo-switch-label", text: "示範身分" }), select, go])
+    ]);
+    document.body.prepend(bar);
+    if (!session.demo_operator) {
+        // 只有用 Google 登入過的管理員（示範操作者）能切換身分；其他人照一般方式用個人碼登入
+        bar.querySelector(".demo-switch").hidden = true;
+        return;
+    }
+    try {
+        demoIdentities = demoIdentities || (await Api.get("api/demo/identities")).members;
+    } catch {
+        bar.querySelector(".demo-switch").hidden = true;
+        return;
+    }
+    select.append(el("option", { value: "admin", text: "管理員 Admin" }));
+    for (const m of demoIdentities) {
+        select.append(el("option", { value: String(m.id), text: m.name + (m.tags.length ? "（" + m.tags.join("、") + "）" : "") }));
+    }
+    select.value = current;
+    go.addEventListener("click", async () => {
+        if (!select.value || select.value === current) return;
+        const toAdmin = select.value === "admin";
+        go.disabled = true;
+        await pushForgetDevice();  // 這台裝置的推播不要留在前一個身分
+        clearOfflineData();
+        try {
+            await Api.post("api/demo/switch", { member_id: toAdmin ? null : Number(select.value) });
+        } catch (error) {
+            showToast(error.message);
+            go.disabled = false;
+            return;
+        }
+        location.href = toAdmin ? "admin.html" : "./";
+    });
 }

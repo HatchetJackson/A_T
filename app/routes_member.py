@@ -10,6 +10,7 @@ from . import notify as nt
 from . import transport as tp
 from .db import lodging_member_filter, uses_lodging, Assignment, Attendance, Car, Member, Room, RoomType, get_db
 from .schemas import AttendanceUpdate, LeaveRoom, MemberLogin, ModeSwitch
+from . import config
 from .security import (admin_active, admin_logged_in, check_csrf, client_ip, current_lodging_member, current_member,
                        current_mode, ensure_csrf, perms_of,
                        login_limiter, verify_code)
@@ -39,7 +40,9 @@ def session_info(request: Request, db: Session = Depends(get_db)):
     mode = current_mode(request)
     # is_admin：目前是否在管理員模式；can_admin：是否可以切換到管理員模式
     return {"csrf": csrf, "member": member, "mode": mode,
-            "is_admin": admin_active(request), "can_admin": admin_logged_in(request)}
+            "is_admin": admin_active(request), "can_admin": admin_logged_in(request),
+            "demo": config.IS_DEMO,  # 17.4：示範環境（前端顯示橫幅）
+            "demo_operator": config.IS_DEMO and bool(request.session.get("demo_operator"))}  # 可切換示範身分
 
 
 @router.post("/mode")

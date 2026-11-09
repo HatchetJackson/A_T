@@ -8,9 +8,12 @@
  */
 "use strict";
 
-const VERSION = "17.3";
-const SHELL = "shell-" + VERSION;   // 頁面、CSS、JS、圖示
-const DATA = "data-v1";            // 白名單 API 的最後一次成功回應
+const VERSION = "17.4";
+// 17.4：快取名稱加上網站路徑。課堂 Demo 的網址是全班共用同一個網域（/學號/），
+// 同網域的快取是共用的，加上前綴才不會清到別人的快取，別人也不會清到我們的。
+const PREFIX = "club-lodging:" + new URL(self.registration.scope).pathname + ":";
+const SHELL = PREFIX + "shell-" + VERSION;   // 頁面、CSS、JS、圖示
+const DATA = PREFIX + "data-v1";            // 白名單 API 的最後一次成功回應
 
 // 離線可以打開的頁面
 const OFFLINE_PAGES = ["transport.html", "driving.html", "notices.html", "manual.html", "offline.html"];
@@ -41,7 +44,11 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
     event.waitUntil((async () => {
         for (const key of await caches.keys()) {
-            if (key !== SHELL && key !== DATA) await caches.delete(key);
+            // 只清自己的舊版快取。16.2～17.3 用的是沒有前綴的名稱（shell-x.x、data-v1），
+            // 只會出現在正式網站（掛在根目錄 /），所以只有在根目錄時才清這些舊名稱
+            const legacy = scope.pathname === "/" && (/^shell-\d/.test(key) || key === "data-v1");
+            const ours = key.startsWith(PREFIX) || legacy;
+            if (ours && key !== SHELL && key !== DATA) await caches.delete(key);
         }
         await self.clients.claim();
     })());

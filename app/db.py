@@ -43,6 +43,7 @@ class AppSettings(Base):
     viewers_migrated: Mapped[bool] = mapped_column(Boolean, default=False)  # 舊「檢視者」已轉成負責人
     fare_long: Mapped[int] = mapped_column(Integer, default=0)   # 遠程每人每趟車資
     fare_short: Mapped[int] = mapped_column(Integer, default=0)  # 近程每人每趟車資
+    demo_data: Mapped[bool] = mapped_column(Boolean, default=False)  # 17.4：這個資料庫是 seed_demo 產生的虛構資料
 
 
 class CompetitionDate(Base):
@@ -369,6 +370,7 @@ _ADDED_COLUMNS = {
         "transport_manager": "BOOLEAN NOT NULL DEFAULT FALSE",
     },
     "app_settings": {
+        "demo_data": "BOOLEAN NOT NULL DEFAULT FALSE",
         "origin_name": "VARCHAR(30) NOT NULL DEFAULT '學校'",
         "transport_locked": "BOOLEAN NOT NULL DEFAULT FALSE",
         "bus_payer_id": "INTEGER",

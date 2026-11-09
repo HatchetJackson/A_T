@@ -72,6 +72,13 @@ login_limiter = LoginLimiter()
 
 
 def client_ip(request: Request) -> str:
+    from . import config
+    if config.IS_DEMO:
+        # 示範環境經過學校代理與 portproxy，直接看到的位址是同一個；改用代理附上的來源 IP（見 app/demo.py）
+        from .demo import forwarded_ip
+        ip = forwarded_ip(request)
+        if ip:
+            return ip
     return request.client.host if request.client else "unknown"
 
 
