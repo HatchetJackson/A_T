@@ -90,7 +90,7 @@ const GUIDES = {
     },
     helper: {
         icon: "🚙", title: ["接送駕駛", "Helper drivers"],
-        intro: ["你是來幫忙接送的駕駛（非社員），平常只會使用交通、注意事項與通知。如果你也要跟大家一起住宿，請社長或副社長幫你開放住宿功能，開放後側邊欄會出現「住宿」，用法和一般成員相同。開車相關的操作請看「駕駛說明」。",
+        intro: ["你是來幫忙接送的駕駛（非社員），平常只會使用交通、注意事項與通知。如果你也要跟大家一起住宿，請社長或副社長幫你開放住宿功能，開放後側邊欄會出現「住宿」，用法和一般成員相同。開車相關的操作請看本頁上方的「駕駛」分頁。",
             "You normally use Transport, Notes and Messages. If you also need lodging, ask the president or vice president to turn it on for you."],
         modules: [
             { icon: "🚗", name: ["開車行程與集合通知", "Trips and meeting notices"], where: ["側邊欄 → 駕駛 → 我的開車行程", "Sidebar → My driving"], steps: [
@@ -223,19 +223,26 @@ async function init() {
     }
     document.getElementById("main").hidden = false;
     const mine = myGuideKeys(session);
-    // 每份說明各自一頁：網址 ?guide=xxx，沒有指定就顯示一般功能的說明
+    // 17.5：側邊欄只有一個「使用說明」；有多個身分時，頁面上方用分頁切換（網址 ?guide=xxx 仍可直接開某一份）
     const asked = new URLSearchParams(location.search).get("guide");
-    const key = GUIDES[asked] ? asked : mine[0];
+    const key = mine.includes(asked) || (session.is_admin && GUIDES[asked]) ? asked : mine[0];
     const body = document.getElementById("manualBody");
-    body.replaceChildren(renderGuide(key));
-    const others = mine.filter((k) => k !== key);
-    if (others.length) {
-        body.append(el("nav", { className: "card guide-links", "aria-label": "其他說明 Other guides" }, [
-            el("p", { className: "small muted", text: "你的其他說明 Your other guides" }),
-            el("div", { className: "inline-form" }, others.map((k) => el("a", { className: "btn btn-ghost btn-sm",
-                href: "manual.html?guide=" + k, text: GUIDES[k].title[0] })))
-        ]));
-    }
+    body.replaceChildren();
+    if (mine.length > 1) body.append(guideTabs(mine, key));
+    body.append(renderGuide(key));
+}
+
+const TAB_NAMES = { member: "一般", helper: "一般", driver: "駕駛", coach: "教練／領隊", officer: "社長／副社長",
+    lodging: "住宿負責人", transport: "交通負責人" };
+
+function guideTabs(keys, current) {
+    return el("nav", { className: "guide-tabs", "aria-label": "選擇說明 Choose a guide" }, keys.map((k) => {
+        const a = el("a", { className: "guide-tab", href: "manual.html?guide=" + k }, [
+            el("span", { "aria-hidden": "true", text: GUIDES[k].icon + " " }),
+            k === "helper" && keys.includes("member") ? "接送駕駛" : TAB_NAMES[k] || GUIDES[k].title[0]]);
+        if (k === current) a.setAttribute("aria-current", "page");
+        return a;
+    }));
 }
 
 document.getElementById("logoutBtn").addEventListener("click", async () => {

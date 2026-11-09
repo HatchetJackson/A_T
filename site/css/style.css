@@ -411,7 +411,20 @@ body.sidebar-open .sidebar-backdrop { display: block; }
 .side-roles { font-size: .78rem; color: var(--muted); }
 .side-title { font-size: .75rem; font-weight: 700; letter-spacing: .06em; color: var(--muted); margin: 0 0 4px 8px; }
 .side-section.is-role { border-top: 1px dashed var(--line); padding-top: 12px; }
+.side-section.is-role:has(.side-fold) { padding-top: 6px; }
 .side-section.is-role .side-title { color: var(--brand); }
+/* 17.5：可收合的身分區塊 */
+.side-fold-title { cursor: pointer; list-style: none; display: flex; align-items: center; gap: .35rem; margin: 0; padding: 9px 8px; min-height: 40px;
+  border-radius: 8px; user-select: none; }
+.side-fold-title::-webkit-details-marker { display: none; }
+.side-fold-title::before { content: "▸"; display: inline-block; width: .9em; transition: transform .15s; color: var(--muted); }
+.side-fold[open] > .side-fold-title::before { transform: rotate(90deg); }
+.side-fold-title:hover { background: var(--bg); }
+.side-fold-title:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.side-count { margin-left: auto; min-width: 1.5em; text-align: center; font-size: .7rem; font-weight: 800; color: var(--muted);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 0 .4rem; }
+.side-fold[open] > .side-list { margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .side-fold-title::before { transition: none; } }
 .side-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .side-link { display: flex; gap: .6rem; align-items: center; padding: .55rem .7rem; border-radius: 10px; text-decoration: none; color: var(--ink); font-weight: 600; }
 .side-link .en { font-size: .72rem; }
@@ -764,3 +777,10 @@ body.is-offline #applyCard { pointer-events: none; opacity: .6; }
 .demo-switch-label { opacity: .85; white-space: nowrap; }
 .demo-select { min-width: 0; max-width: 62vw; padding: 3px 6px; border-radius: 6px; border: 1px solid #c9b6a6; font: inherit; font-size: .82rem; }
 .demo-go { white-space: nowrap; flex: none; background: #f4b740; color: #3b2a20; border: 0; font-weight: 800; }
+
+/* 使用說明分頁（17.5） */
+.guide-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.guide-tab { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--card, #fff); color: inherit; text-decoration: none; font-weight: 700; font-size: .88rem; }
+.guide-tab:hover { border-color: var(--brand); }
+.guide-tab[aria-current="page"] { background: var(--brand); border-color: var(--brand); color: #fff; }

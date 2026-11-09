@@ -21,14 +21,8 @@ const NAV_ITEMS = {
     assign: { href: "assign.html", zh: "幹部指派", en: "Assign managers", icon: "🧭" },
     driving: { href: "driving.html", zh: "我的開車行程", en: "My driving", icon: "🚗" },
     admin: { href: "admin.html", zh: "管理頁", en: "Admin", icon: "⚙️" },
-    // 每個區塊各自的使用說明
-    guideMember: { href: "manual.html?guide=member", zh: "使用說明", en: "Guide", icon: "❓" },
-    guideHelper: { href: "manual.html?guide=helper", zh: "使用說明", en: "Guide", icon: "❓" },
-    guideDriver: { href: "manual.html?guide=driver", zh: "駕駛說明", en: "Driver guide", icon: "❓" },
-    guideCoach: { href: "manual.html?guide=coach", zh: "教練／領隊說明", en: "Coach guide", icon: "❓" },
-    guideOfficer: { href: "manual.html?guide=officer", zh: "社長／副社長說明", en: "Officer guide", icon: "❓" },
-    guideLodging: { href: "manual.html?guide=lodging", zh: "住宿負責人說明", en: "Lodging guide", icon: "❓" },
-    guideTransport: { href: "manual.html?guide=transport", zh: "交通負責人說明", en: "Transport guide", icon: "❓" }
+    // 17.5：使用說明合併成一個連結；說明頁上方用分頁切換各身分的說明
+    guide: { href: "manual.html", zh: "使用說明", en: "Guide", icon: "❓" }
 };
 
 const ROLE_NAMES = { player: "球員 Player", coach: "教練 Coach", leader: "領隊 Leader", helper: "接送駕駛 Helper driver",
@@ -43,27 +37,26 @@ function navSections(session) {
     if (m) {
         const helper = m.role === "helper";
         sections.push({ zh: "一般功能", en: "General", items: helper
-            ? (m.uses_lodging ? ["messages", "lodging", "transport", "notices", "phonebook", "guideHelper"]
-                : ["messages", "transport", "notices", "phonebook", "guideHelper"])
-            : ["messages", "lodging", "transport", "notices", "phonebook", "guideMember"] });
-        if (m.is_driver && !helper) sections.push({ zh: "駕駛", en: "Driver", items: ["driving", "guideDriver"] });
-        if (helper) sections.push({ zh: "駕駛", en: "Driver", items: ["driving", "guideDriver"] });
+            ? (m.uses_lodging ? ["messages", "lodging", "transport", "notices", "phonebook", "guide"]
+                : ["messages", "transport", "notices", "phonebook", "guide"])
+            : ["messages", "lodging", "transport", "notices", "phonebook", "guide"] });
+        if (m.is_driver || helper) sections.push({ zh: "駕駛", en: "Driver", items: ["driving"] });
         if (m.role === "coach" || m.role === "leader") {
-            sections.push({ zh: m.role === "coach" ? "教練" : "領隊", en: m.role === "coach" ? "Coach" : "Leader", items: ["roster", "guideCoach"] });
+            sections.push({ zh: m.role === "coach" ? "教練" : "領隊", en: m.role === "coach" ? "Coach" : "Leader", items: ["roster"] });
         }
         if (m.officer) {
             sections.push({ zh: m.officer === "president" ? "社長" : "副社長", en: m.officer === "president" ? "President" : "Vice president",
-                items: ["assign", "payments", "transportFees", "history", "roster", "editNotices", "guideOfficer"] });
+                items: ["assign", "payments", "transportFees", "history", "roster", "editNotices"] });
         }
         if (m.lodging_manager) {
-            sections.push({ zh: "住宿負責人", en: "Lodging manager", items: ["lodgingManage", "payments", "history", "roster", "guideLodging"] });
+            sections.push({ zh: "住宿負責人", en: "Lodging manager", items: ["lodgingManage", "payments", "history", "roster"] });
         }
         if (m.transport_manager) {
-            sections.push({ zh: "交通負責人", en: "Transport manager", items: ["transportManage", "history", "guideTransport"] });
+            sections.push({ zh: "交通負責人", en: "Transport manager", items: ["transportManage", "history"] });
         }
     }
     if (session.is_admin) {
-        sections.push({ zh: "管理員", en: "Admin", items: ["admin", "messages", "assign", "transportManage", "payments", "history", "roster", "notices", "phonebook"] });
+        sections.push({ zh: "管理員", en: "Admin", items: ["admin", "messages", "assign", "transportManage", "payments", "history", "roster", "notices", "phonebook", "guide"] });
     }
     // 同一個功能只出現一次（例如社長兼住宿負責人時，住宿付款管理只列在社長區塊）
     const seen = new Set();
@@ -92,8 +85,13 @@ function mountNav(session, current) {
     } else if (session.is_admin) {
         aside.append(el("div", { className: "side-user" }, [el("strong", { text: "管理員" }), el("span", { className: "side-roles", text: "Admin" })]));
     }
+    // 17.5：身分區塊（駕駛、社長、負責人…）有兩個以上時預設收合，只顯示標題與功能數；
+    // 目前所在頁面的區塊自動展開；展開狀態記在 sessionStorage（只是方便用，讀不到就全部收合）
+    const roleCount = sections.length - 1;
+    const opened = readOpenSections();
     sections.forEach((sec, i) => {
         const list = el("ul", { className: "side-list" });
+        let here = false;
         for (const key of sec.items) {
             const it = NAV_ITEMS[key];
             const a = el("a", { href: it.href, className: "side-link" }, [
@@ -101,15 +99,26 @@ function mountNav(session, current) {
                 el("span", null, [it.zh, el("span", { className: "en", text: it.en })]),
                 key === "messages" ? el("span", { className: "side-badge", id: "msgBadge", hidden: true }) : null
             ]);
-            if (key === current || (current === "manual" && it.href === "manual.html" + location.search)) {
+            if (key === current || (current === "manual" && key === "guide")) {
                 a.setAttribute("aria-current", "page");
+                here = true;
             }
             a.addEventListener("click", closeSidebar);
             list.append(el("li", null, [a]));
         }
-        aside.append(el("nav", { className: "side-section" + (i === 0 ? " is-general" : " is-role") }, [
-            el("p", { className: "side-title" }, [sec.zh, el("span", { className: "en-inline", text: sec.en })]), list
-        ]));
+        const title = [sec.zh, el("span", { className: "en-inline", text: sec.en })];
+        if (i === 0 || roleCount < 2) {
+            aside.append(el("nav", { className: "side-section" + (i === 0 ? " is-general" : " is-role"), "aria-label": sec.zh }, [
+                el("p", { className: "side-title" }, title), list]));
+            return;
+        }
+        const box = el("details", { className: "side-fold" }, [
+            el("summary", { className: "side-title side-fold-title" }, [...title,
+                el("span", { className: "side-count", text: String(sec.items.length), "aria-label": sec.items.length + " 項功能" })]),
+            list]);
+        box.open = here || opened.includes(sec.zh);
+        box.addEventListener("toggle", () => saveOpenSection(sec.zh, box.open));
+        aside.append(el("nav", { className: "side-section is-role", "aria-label": sec.zh }, [box]));
     });
 
     // 同時有管理員登入的人：自己按按鈕切換模式，頁面不會自動切換
@@ -148,6 +157,16 @@ function mountNav(session, current) {
         btn.addEventListener("click", () => (document.body.classList.contains("sidebar-open") ? closeSidebar() : openSidebar()));
         inner.prepend(btn);
     }
+}
+
+function readOpenSections() {
+    try { return JSON.parse(sessionStorage.getItem("navOpen") || "[]"); } catch { return []; }
+}
+
+function saveOpenSection(name, open) {
+    const list = readOpenSections().filter((n) => n !== name);
+    if (open) list.push(name);
+    try { sessionStorage.setItem("navOpen", JSON.stringify(list)); } catch { /* 忽略 */ }
 }
 
 async function switchMode(mode) {
