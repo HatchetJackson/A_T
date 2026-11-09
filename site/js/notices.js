@@ -36,6 +36,7 @@ async function load() {
     }
     document.getElementById("editTools").hidden = !notices.can_edit;
     renderMatches();
+    renderJerseys();
     renderView();
     // 從側邊欄「編輯注意事項」進來時直接打開編輯
     if (location.hash === "#edit" && notices.can_edit && document.getElementById("noticeEditor").hidden) openEditor();
@@ -82,6 +83,8 @@ function renderMatches() {
         key: null, current: matchDate, onChange: (d) => { matchDate = d.id; },
         label: (d) => d.matches.length ? d.matches.map((m) => m.opponent || "?").join("、") : ""
     }));
+    body.append(el("p", { className: "jersey-reminder" }, ["⚠ 不管當天穿哪套球衣，深色、淺色兩套球衣都要帶到賽場。",
+        el("span", { className: "en", text: "Bring both the dark and light kits to every match, whichever one we wear." })]));
 }
 
 function renderMatchDay(d) {
@@ -97,13 +100,102 @@ function renderMatchDay(d) {
             el("dl", { className: "match-grid" }, [
                 row("球員到場集合", "Players assemble", m.assemble, true),
                 row("比賽時間", "Kick-off", m.kickoff),
-                row("球衣顏色", "Jersey", m.jersey)
+                jerseyRow(m.jersey)
             ]),
             m.note ? el("p", { className: "small match-note", text: m.note }) : null
         ]));
     }
     if (notices.can_edit) wrap.append(matchEditor(d));
     return wrap;
+}
+
+/* 球衣顏色那一格：文字含「深」或「淺」且有上傳圖片時，附上小圖 */
+function jerseyRow(text) {
+    const kind = /深/.test(text || "") ? "dark" : /淺|浅/.test(text || "") ? "light" : null;
+    const dd = el("dd", { text: text || "未定 TBD" });
+    if (kind && notices.jerseys[kind]) {
+        dd.append(el("img", { className: "jersey-thumb", src: jerseyUrl(kind), alt: JERSEY[kind][0], loading: "lazy" }));
+    }
+    return el("div", { className: "match-row" }, [el("dt", null, ["球衣顏色", el("span", { className: "en", text: "Jersey" })]), dd]);
+}
+
+/* ---------- 球衣樣式（17.3）：深色、淺色各一張；只有管理員能上傳 ---------- */
+const JERSEY = { dark: ["深色球衣", "Dark kit"], light: ["淺色球衣", "Light kit"] };
+const jerseyUrl = (kind) => "api/notices/jersey/" + kind + "?v=" + notices.jerseys[kind];
+
+function renderJerseys() {
+    const body = document.getElementById("jerseyBody");
+    const grid = el("div", { className: "jersey-grid" });
+    for (const kind of ["dark", "light"]) {
+        const has = Boolean(notices.jerseys[kind]);
+        const fig = el("figure", { className: "jersey-item is-" + kind }, [
+            el("figcaption", null, [el("span", { className: "jersey-swatch", "aria-hidden": "true" }),
+                el("span", { text: JERSEY[kind][0] }), el("span", { className: "en", text: JERSEY[kind][1] })]),
+            has ? el("img", { className: "jersey-img", src: jerseyUrl(kind), alt: JERSEY[kind][0] + "樣式", loading: "lazy" })
+                : el("div", { className: "jersey-empty", text: "尚未上傳 Not uploaded" })
+        ]);
+        if (notices.can_upload_jersey) fig.append(jerseyTools(kind, has));
+        grid.append(fig);
+    }
+    body.replaceChildren(grid);
+    if (notices.can_upload_jersey) {
+        body.append(el("p", { className: "muted small" }, [bi("可上傳 JPG、PNG、WebP；照片會自動縮小並移除拍攝地點等資訊。",
+            "JPG, PNG or WebP. Photos are resized and their metadata removed.")]));
+    }
+}
+
+function jerseyTools(kind, has) {
+    const input = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", hidden: true });
+    const pick = el("button", { type: "button", className: "btn btn-primary btn-sm", text: has ? "更換圖片" : "上傳圖片",
+        onclick: () => input.click() });
+    input.addEventListener("change", async () => {
+        const file = input.files[0];
+        input.value = "";
+        if (!file) return;
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) { showToast("只接受 JPG、PNG、WebP 圖片"); return; }
+        pick.disabled = true;
+        pick.textContent = "上傳中…";
+        try {
+            await Api.upload("api/notices/jersey/" + kind, await shrinkImage(file));
+            showToast("已上傳 Uploaded");
+            await load();
+        } catch (error) {
+            showToast(error.message);
+            pick.disabled = false;
+            pick.textContent = has ? "更換圖片" : "上傳圖片";
+        }
+    });
+    const del = has ? el("button", { type: "button", className: "btn btn-danger btn-sm", text: "刪除", onclick: async () => {
+        if (!confirm("刪除" + JERSEY[kind][0] + "的圖片？")) return;
+        try {
+            await Api.del("api/notices/jersey/" + kind);
+            showToast("已刪除 Deleted");
+            await load();
+        } catch (error) {
+            showToast(error.message);
+        }
+    } }) : null;
+    return el("div", { className: "jersey-actions" }, [pick, del, input]);
+}
+
+/* 手機照片常常好幾 MB：上傳前先在瀏覽器縮小（最長邊 1600），伺服器仍會再檢查一次 */
+async function shrinkImage(file) {
+    const LIMIT = 1600;
+    let bitmap;
+    try { bitmap = await createImageBitmap(file); } catch { return file; }
+    const scale = Math.min(1, LIMIT / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.size <= 2 * 1024 * 1024) { bitmap.close(); return file; }
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const ctx = canvas.getContext("2d");
+    const keepAlpha = file.type !== "image/jpeg";
+    if (!keepAlpha) { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const type = keepAlpha ? "image/png" : "image/jpeg";
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.9));
+    return blob && blob.size < file.size ? blob : file;
 }
 
 /* 編輯某天的比賽（一天可以有多場） */

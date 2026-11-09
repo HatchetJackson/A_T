@@ -22,7 +22,11 @@ const Api = (() => {
         if (method !== "GET") {
             options.headers["X-CSRF-Token"] = csrfToken;
         }
-        if (body !== undefined) {
+        if (body instanceof Blob) {
+            // 上傳圖片：檔案直接當請求內容（後端會重新檢查格式與大小）
+            options.headers["Content-Type"] = body.type || "application/octet-stream";
+            options.body = body;
+        } else if (body !== undefined) {
             options.headers["Content-Type"] = "application/json";
             options.body = JSON.stringify(body);
         }
@@ -67,6 +71,7 @@ const Api = (() => {
         get: (p) => request("GET", p),
         post: (p, b) => request("POST", p, b ?? {}),
         put: (p, b) => request("PUT", p, b),
+        upload: (p, blob) => request("PUT", p, blob),
         del: (p) => request("DELETE", p)
     };
 })();

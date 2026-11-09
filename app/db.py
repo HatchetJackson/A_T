@@ -1,7 +1,7 @@
 """資料庫連線與資料表定義。本機用 SQLite，正式環境用 Neon Postgres。"""
 from datetime import date, datetime
 
-from sqlalchemy import (Boolean, Date, DateTime, ForeignKey, Integer, String,
+from sqlalchemy import (Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String,
                         UniqueConstraint, create_engine, inspect, select, text)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -226,6 +226,16 @@ class MatchInfo(Base):
     kickoff: Mapped[str] = mapped_column(String(5), default="")   # HH:MM
     assemble: Mapped[str] = mapped_column(String(5), default="")  # HH:MM
     note: Mapped[str] = mapped_column(String(120), default="")
+
+
+class JerseyImage(Base):
+    """球衣樣式圖片（17.3）：深色 dark、淺色 light 各一張。
+    Render 免費方案的硬碟重新部署就會清空，所以圖片存在資料庫；上傳時已重新壓縮成 WebP（通常 < 150 KB）。"""
+    __tablename__ = "jersey_images"
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class TransportChoice(Base):

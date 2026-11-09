@@ -17,7 +17,7 @@ from . import notify as nt
 from . import services as sv
 from . import transport as tp
 from .db import (LEGS, Car, CarLeg, CarMeet, CompetitionDate, DriverApplication, Member, MinibusDay,
-                 MinibusLeg, TransportChoice, get_db)
+                 MatchInfo, MinibusLeg, TransportChoice, get_db)
 from .schemas import (BusPaidUpdate, CarCreate, CarUpdate, DriverApply, ManagedChoice, MeetIn, MeetNotifyIn, MyCarUpdate,
                       MinibusUpdate, TransportChoiceIn, TransportSettings)
 from .security import current_member, current_transport_fee_viewer, current_transport_manager, perms_of
@@ -31,6 +31,14 @@ KIND_ZH = {"minibus": "小巴", "car": "搭車", "self": "自行前往", "drive"
 
 def _names(db: Session) -> dict[int, str]:
     return dict(db.execute(select(Member.id, Member.name)).all())
+
+
+def _matches_by_day(db: Session) -> dict:
+    """注意事項的比賽資訊（17.3）：開車行程頁顯示當天幾點前到賽場、比賽時間。"""
+    out: dict[str, list] = {}
+    for m in db.scalars(select(MatchInfo).order_by(MatchInfo.kickoff, MatchInfo.id)):
+        out.setdefault(str(m.date_id), []).append({"opponent": m.opponent, "kickoff": m.kickoff, "assemble": m.assemble})
+    return out
 
 
 def build_view(db: Session, member: Member) -> dict:
@@ -163,6 +171,7 @@ def build_view(db: Session, member: Member) -> dict:
         "meet_legs": list(tp.MEET_LEGS),
         "leg_demand": leg_demand(req),
         "fares": {"long": s.fare_long, "short": s.fare_short},
+        "matches": _matches_by_day(db),
         "dates": days,
         "costs": {
             "bus": {**bus, "payer": names.get(s.bus_payer_id) if s.bus_payer_id else None,

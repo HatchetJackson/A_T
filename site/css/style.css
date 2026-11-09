@@ -570,6 +570,33 @@ body.sidebar-open .sidebar-backdrop { display: block; }
 .meet-chip.is-place .meet-chip-k { background: #b7791f; }
 .meet-chip-v { min-width: 0; overflow-wrap: anywhere; }
 .meet-chip .map-link { font-size: .75rem; padding: 0 .5rem; }
+.meet-chip.is-arrive { background: #fdecea; border-color: #f2c4bd; }
+.meet-chip.is-arrive .meet-chip-k { background: #c0392b; }
+
+/* 開車行程：當天比賽（17.3） */
+.day-match { display: grid; gap: 6px; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #fffaf3; border: 1px solid #f0dcc2; }
+.day-match-title { margin: 0; font-weight: 800; font-size: .9rem; }
+.day-match-title .en { margin-left: .4rem; }
+.day-match-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.day-match .meet-chip { font-size: .88rem; }
+
+/* 注意事項：球衣樣式（17.3） */
+.jersey-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.jersey-item { margin: 0; display: grid; gap: 6px; padding: 10px; border-radius: 12px; border: 1px solid #ecdccb; background: #fffaf5; }
+.jersey-item figcaption { font-weight: 800; display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; }
+.jersey-item figcaption > :not(.en) { white-space: nowrap; }
+.jersey-item figcaption .en { flex-basis: 100%; }
+.jersey-swatch { width: 14px; height: 14px; border-radius: 4px; border: 1px solid #999; flex: none; }
+.jersey-item.is-dark .jersey-swatch { background: #333; }
+.jersey-item.is-light .jersey-swatch { background: #fff; }
+.jersey-img { width: 100%; aspect-ratio: 1 / 1; object-fit: contain; border-radius: 8px; background: #fff; border: 1px solid #eee; }
+.jersey-empty { aspect-ratio: 1 / 1; display: grid; place-items: center; border-radius: 8px; border: 2px dashed #d9cbbd; color: var(--muted); font-size: .85rem; text-align: center; padding: 8px; }
+.jersey-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.jersey-reminder { margin: 10px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn-ink);
+  font-weight: 700; font-size: .9rem; border: 1px solid #f0d58a; }
+.jersey-reminder .en { display: block; font-weight: 400; }
+.jersey-thumb { width: 44px; height: 44px; object-fit: contain; border-radius: 6px; border: 1px solid #eee; background: #fff; vertical-align: middle; margin-left: .5rem; }
+@media (max-width: 380px) { .jersey-grid { gap: 8px; } .jersey-item { padding: 6px; } }
 .car-warn { color: var(--danger); font-weight: 700; }
 .car-wheels { position: absolute; left: 14%; right: 14%; bottom: 0; display: flex; justify-content: space-between; }
 .car-wheels span { width: 24px; height: 24px; border-radius: 50%; background: #3b2a20; border: 5px solid #8f8f8f; }

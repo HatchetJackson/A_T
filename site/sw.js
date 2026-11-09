@@ -1,4 +1,4 @@
-/* Service Worker（版本 16.2）：離線時仍能查看「自己的」交通安排、開車行程、注意事項與比賽資訊。
+/* Service Worker（版本 16.2，17.3 加入球衣圖片）：離線時仍能查看「自己的」交通安排、開車行程、注意事項與比賽資訊。
  *
  * 原則：
  * - 一律「網路優先」：有網路時永遠拿伺服器的最新資料，只有連不上時才用快取，所以平常不會看到舊資料。
@@ -8,7 +8,7 @@
  */
 "use strict";
 
-const VERSION = "17.2";
+const VERSION = "17.3";
 const SHELL = "shell-" + VERSION;   // 頁面、CSS、JS、圖示
 const DATA = "data-v1";            // 白名單 API 的最後一次成功回應
 
@@ -102,7 +102,8 @@ self.addEventListener("fetch", (event) => {
         return;
     }
     if (path.startsWith("api/")) {
-        if (DATA_APIS.includes(path)) event.respondWith(apiNetworkFirst(event.request, path));
+        // 17.3：球衣圖片也可離線查看（注意事項頁）
+        if (DATA_APIS.includes(path) || /^api\/notices\/jersey\/(dark|light)$/.test(path)) event.respondWith(apiNetworkFirst(event.request, path));
         return;  // 其他 API 一律不快取
     }
     if (path.startsWith("auth/")) return;
@@ -114,6 +115,8 @@ self.addEventListener("fetch", (event) => {
 });
 
 async function apiNetworkFirst(request, path) {
+    // 球衣圖片網址帶 ?v=版本，快取時不看版本，只保留最新一張
+    const key = path.startsWith("api/notices/jersey/") ? new URL(path, self.registration.scope).href : request;
     try {
         const response = await fetch(request);
         if (path === "api/session") {
@@ -126,12 +129,14 @@ async function apiNetworkFirst(request, path) {
             const safe = { ...data, csrf: "" };  // 不把 CSRF token 存起來
             await putData(request, new Response(JSON.stringify(safe), { headers: { "Content-Type": "application/json" } }));
         } else if (response.ok) {
-            await putData(request, response.clone());
+            await putData(key, response.clone());
+        } else if (response.status === 404 && key !== request) {
+            await (await caches.open(DATA)).delete(key);  // 圖片已被刪除
         }
         return response;
     } catch {
         const cache = await caches.open(DATA);
-        const hit = await cache.match(request);
+        const hit = await cache.match(key);
         if (hit) return hit;
         return new Response(JSON.stringify({ detail: "目前離線，沒有可顯示的資料 / Offline" }),
             { status: 503, headers: { "Content-Type": "application/json" } });
@@ -140,7 +145,7 @@ async function apiNetworkFirst(request, path) {
 
 async function putData(request, response) {
     // 加上存檔時間，讓頁面可以顯示「這是某某時間的資料」
-    const body = await response.text();
+    const body = await response.arrayBuffer();  // 用位元組保存，圖片才不會壞掉
     const headers = new Headers(response.headers);
     headers.set("X-Offline-Saved-At", new Date().toISOString());
     headers.delete("Set-Cookie");

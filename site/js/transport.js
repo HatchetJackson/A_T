@@ -372,6 +372,7 @@ async function loadDriving() {
 
 function renderDriveDay(view, d) {
     const wrap = el("div", { className: "drive-day" });
+    wrap.append(dayMatchInfo(view.matches?.[String(d.id)] || []));
     for (const t of d.trips) {
         const label = view.labels[t.leg];
         const card = el("article", { className: "trip" + (t.driving ? "" : " is-off") }, [
@@ -386,6 +387,25 @@ function renderDriveDay(view, d) {
         wrap.append(card);
     }
     return wrap;
+}
+
+/* 當天比賽（17.3）：所有人應抵達賽場的時間、比賽時間；資料取自注意事項的比賽資訊（不顯示對手） */
+function dayMatchInfo(matches) {
+    const box = el("div", { className: "day-match" }, [
+        el("p", { className: "day-match-title" }, ["當天比賽", el("span", { className: "en", text: "Match day · 取自注意事項" })])]);
+    if (!matches.length) {
+        box.append(el("p", { className: "meet-chip is-empty", text: "比賽資訊尚未公布 Not announced yet" }));
+        return box;
+    }
+    for (const m of matches) {
+        box.append(el("div", { className: "day-match-row" }, [
+            el("p", { className: "meet-chip is-arrive" }, [el("span", { className: "meet-chip-k", text: "所有人應抵達賽場的時間" }),
+                el("strong", { text: m.assemble || "未定" })]),
+            el("p", { className: "meet-chip is-time" }, [el("span", { className: "meet-chip-k", text: "比賽時間" }),
+                el("strong", { text: m.kickoff || "未定" })])
+        ]));
+    }
+    return box;
 }
 
 /* 集合時間與地點：儲存後可一鍵通知這一段的乘客 */
