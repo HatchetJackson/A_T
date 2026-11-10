@@ -13,7 +13,7 @@ from .db import (uses_lodging, PushSubscription, Assignment, Attendance, Car, Ca
                  LodgingSponsor, MinibusDay, MinibusLeg, Room, RoomPlaceholder, RoomType, TransportChoice, DriverApplication, get_db)
 from .schemas import (DateRangeCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
                       RoomTypeCreate, RoomTypePrice, SettingsUpdate, PositionsUpdate,
-                      AssignMember, PlaceholderIn, ReserveRoom, RoleUpdate)
+                      AssignMember, PlaceholderIn, PlaceholderUpdate, ReserveRoom, RoleUpdate)
 from .security import current_admin, current_lodging_manager, generate_code, hash_code
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(current_admin)])
@@ -343,10 +343,40 @@ def add_placeholder(body: PlaceholderIn, request: Request, db: Session = Depends
             raise HTTPException(status_code=404, detail="找不到要付這個床位的成員")
     if sv.room_used(db, room.id) >= db.get(RoomType, room.room_type_id).capacity:
         raise HTTPException(status_code=409, detail="這間房已滿，不能再加入假人")
-    db.add(RoomPlaceholder(room_id=room.id, date_id=room.date_id, label=body.label, payer_id=body.payer_id))
+    db.add(RoomPlaceholder(room_id=room.id, date_id=room.date_id, label=body.label, payer_id=body.payer_id,
+                           amount=body.amount))
     if body.payer_id is not None:
         hs.log(db, db.get(Member, body.payer_id), "room", room.date_id, "",
-               f"{room.label}（{body.label}）", hs.actor_of(request, db) + "（加入假人）")
+               f"{room.label}（{body.label}）" + _amount_text(body.amount), hs.actor_of(request, db) + "（加入假人）")
+    db.commit()
+    return {"ok": True}
+
+
+def _amount_text(amount: int | None) -> str:
+    return f"，指定 {amount} 元" if amount is not None else ""
+
+
+@lodging.put("/placeholders/{placeholder_id}")
+def update_placeholder(placeholder_id: int, body: PlaceholderUpdate, request: Request, db: Session = Depends(get_db)):
+    """修改假人：名稱、由誰付、指定金額（17.7.1）。每次修改都記在付款人的變更紀錄。"""
+    p = db.get(RoomPlaceholder, placeholder_id)
+    if p is None:
+        raise HTTPException(status_code=404, detail="找不到假人")
+    if body.payer_id is not None:
+        payer = db.get(Member, body.payer_id)
+        if payer is None or not uses_lodging(payer):
+            raise HTTPException(status_code=404, detail="找不到要付這個床位的成員")
+    room = db.get(Room, p.room_id)
+    where = room.label if room else ""
+    old_text = f"{where}（{p.label}）" + _amount_text(p.amount)
+    new_text = f"{where}（{body.label}）" + _amount_text(body.amount)
+    actor = hs.actor_of(request, db) + "（修改假人）"
+    if p.payer_id is not None and p.payer_id != body.payer_id and db.get(Member, p.payer_id):
+        hs.log(db, db.get(Member, p.payer_id), "room", p.date_id, old_text, "", actor)
+    if body.payer_id is not None:
+        hs.log(db, db.get(Member, body.payer_id), "room", p.date_id,
+               old_text if p.payer_id == body.payer_id else "", new_text, actor)
+    p.label, p.payer_id, p.amount = body.label, body.payer_id, body.amount
     db.commit()
     return {"ok": True}
 

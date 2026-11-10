@@ -80,8 +80,8 @@ function renderPayments(container, data) {
                 if (r.changed) status.append(el("span", { className: "tag-warn", text: "金額已變動 Amount changed" }));
                 if (r.changed && r.total < r.paid_amount && data.can_edit) {
                     // 付款後金額變少：常見的情況是取消不去，但房間不能退
-                    status.append(el("p", { className: "pay-hint small" }, ["如果他取消不去、但已付的住宿費不退：到「住宿管理」在他原本的房間新增「假人」並指定由他付，",
-                        "其他人的分攤就不會變，他的應付也會回到已付的金額。"]));
+                    status.append(el("p", { className: "pay-hint small" }, ["如果他取消不去、但已付的住宿費不退：到「住宿管理」新增「假人」並指定由他付，",
+                        "「指定金額」填他實際交來的錢；其他人的分攤不變，代墊人實付會跟著減少。"]));
                 }
             }
             if (!r.paid && r.total === 0) {

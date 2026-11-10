@@ -127,7 +127,8 @@ const GUIDES = {
                 ["先新增房型（名稱、可住人數、每晚房價），再到「每日房間與出席」一天一天新增房間。", "Add room types, then add rooms day by day."],
                 ["每間房可以「放入」當晚一起訂的人，可同時放入他其他晚上的同一間；勾「保留」後，其他人不能自己選入或離開。", "Assign people (optionally on all nights) and reserve rooms."]],
               tips: [["每天的卡片也有出賽球員人數、未填寫名單與尚未選房的人，方便提醒。", "Each day shows players, who hasn’t answered, and who has no room."]],
-              warn: [["有人臨時從一起訂改成不去、但已付了錢：在那間房點開「加入假人」，假人會占一個床位，房內其他人每人分攤不變；選「誰付」可把這個床位的費用算在他身上（例如原本那個人），不選就由代墊人吸收。", "Use a placeholder to keep a bed paid for when someone drops out."]] },
+              warn: [["有人臨時從一起訂改成不去、但已付了錢：在那間房點開「加入假人」，假人會占一個床位，房內其他人每人分攤不變；選「誰付」可把這個床位的費用算在他身上（例如原本那個人），不選就由代墊人吸收。", "Use a placeholder to keep a bed paid for when someone drops out."],
+                    ["「誰付」可以選任何使用住宿的人；預設金額是這晚這間房的平均分攤。如果實際收的錢不一樣（例如他交來原本兩晚的錢、或房型已經變動），在「指定金額」填實際金額；和平均分攤的差額由代墊人吸收，代墊人實付會跟著減少或增加。已加入的假人可以按 ✎ 修改，每次修改都記在變更紀錄。", "Set a fixed amount when the actual money differs; the payer’s net adjusts. Edit with ✎."]] },
             { icon: "💰", name: ["住宿費收款", "Lodging payments"], where: ["側邊欄 → 住宿費", "Sidebar → Lodging fees"], steps: [
                 ["收到錢後按「標記已付」；標記後若金額變動（例如有人換房）會出現「金額已變動」，確認後按「以新金額標記」。", "Mark paid; re-mark when the amount changes."],
                 ["代墊人那一列不依房間計算：代墊人實付 = 住宿費總額（所有房間的房價，含空房）− 已從其他人收到的錢。", "The payer’s amount is hotel total minus what has been collected."],

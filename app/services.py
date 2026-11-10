@@ -65,7 +65,8 @@ def rooms_with_occupants(db: Session, date_id: int) -> list[dict]:
     names = dict(db.execute(select(Member.id, Member.name)).all())
     for p in db.scalars(select(RoomPlaceholder).where(RoomPlaceholder.date_id == date_id).order_by(RoomPlaceholder.id)):
         occ.setdefault(p.room_id, []).append({"placeholder_id": p.id, "member_id": None, "name": p.label,
-                                              "placeholder": True, "payer": names.get(p.payer_id)})
+                                              "placeholder": True, "payer": names.get(p.payer_id),
+                                              "payer_id": p.payer_id, "amount": p.amount})
     out = []
     for r in rooms:
         t = types[r.room_type_id]
@@ -156,15 +157,18 @@ def member_costs(db: Session) -> dict[int, dict]:
         entry["nights"].append({"day": days.get(did, ""), "room": label, "share": share})
         entry["total"] += share
     ph = db.execute(
-        select(RoomPlaceholder.payer_id, RoomPlaceholder.date_id, RoomPlaceholder.label, Room.id, Room.label, RoomType.price)
+        select(RoomPlaceholder.payer_id, RoomPlaceholder.date_id, RoomPlaceholder.label, RoomPlaceholder.amount,
+               Room.id, Room.label, RoomType.price)
         .join(Room, Room.id == RoomPlaceholder.room_id)
         .join(RoomType, RoomType.id == Room.room_type_id)
         .where(RoomPlaceholder.payer_id.is_not(None))
     ).all()
-    for pid, did, plabel, rid, label, price in ph:
-        share = share_of(price, counts.get(rid, 1))
+    for pid, did, plabel, amount, rid, label, price in ph:
+        # 17.7.1：假人有指定金額就用指定金額；和平均分攤的差額由代墊人吸收（代墊人實付 = 總額 − 已收）
+        share = amount if amount is not None else share_of(price, counts.get(rid, 1))
         entry = out.setdefault(pid, {"total": 0, "nights": []})
-        entry["nights"].append({"day": days.get(did, ""), "room": f"{label}（{plabel}）", "share": share})
+        entry["nights"].append({"day": days.get(did, ""), "share": share, "fixed": amount is not None,
+                                "room": f"{label}（{plabel}" + ("，指定金額" if amount is not None else "") + "）"})
         entry["total"] += share
     for entry in out.values():
         entry["nights"].sort(key=lambda n: n["day"])

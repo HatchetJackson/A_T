@@ -192,6 +192,9 @@ class RoomPlaceholder(Base):
     date_id: Mapped[int] = mapped_column(Integer)
     label: Mapped[str] = mapped_column(String(30), default="假人")
     payer_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 17.7.1：指定金額。空白＝依房價平均分攤的那一份；有值＝付款人為這個假人付這個金額
+    # （例如取消的人交來的實際金額、或爭議的那一晚），和分攤的差額由住宿代墊人吸收（實付會跟著減少或增加）
+    amount: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class LodgingSponsor(Base):
@@ -408,6 +411,7 @@ _ADDED_COLUMNS = {
     "attendance": {"plays": "BOOLEAN NOT NULL DEFAULT TRUE"},
     "room_types": {"price": "INTEGER NOT NULL DEFAULT 0"},
     "rooms": {"reserved": "BOOLEAN NOT NULL DEFAULT FALSE"},
+    "room_placeholders": {"amount": "INTEGER"},
 }
 
 

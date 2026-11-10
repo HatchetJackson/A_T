@@ -355,12 +355,38 @@ class PlaceholderIn(BaseModel):
     room_id: int
     label: str = Field(default="假人", max_length=30)
     payer_id: int | None = None
+    amount: int | None = Field(default=None, ge=1, le=200000)  # 17.7.1：指定金額（要先指定誰付）
 
     @field_validator("label")
     @classmethod
     def clean_label(cls, v: str) -> str:
         v = _clean(v)
         return v or "假人"
+
+    @model_validator(mode="after")
+    def amount_needs_payer(self):
+        if self.amount is not None and self.payer_id is None:
+            raise ValueError("指定金額時要選擇由誰付")
+        return self
+
+
+class PlaceholderUpdate(BaseModel):
+    """修改假人（17.7.1）：名稱、由誰付、指定金額。"""
+    label: str = Field(default="假人", max_length=30)
+    payer_id: int | None = None
+    amount: int | None = Field(default=None, ge=1, le=200000)
+
+    @field_validator("label")
+    @classmethod
+    def clean_label(cls, v: str) -> str:
+        v = _clean(v)
+        return v or "假人"
+
+    @model_validator(mode="after")
+    def amount_needs_payer(self):
+        if self.amount is not None and self.payer_id is None:
+            raise ValueError("指定金額時要選擇由誰付")
+        return self
 
 
 def phone_number(v: str) -> str:

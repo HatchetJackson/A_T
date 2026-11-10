@@ -338,11 +338,20 @@ function renderDayPanel(d) {
             const list = el("ul", { className: "beds" });
             for (const o of room.occupants) {
                 if (o.placeholder) {
-                    // 假人：顯示由誰付這個床位
-                    list.append(el("li", { className: "is-placeholder", title: o.payer ? "由 " + o.payer + " 付" : "沒有指定誰付（由代墊人吸收）" }, [
-                        "👤 " + o.name + (o.payer ? "（" + o.payer + " 付）" : "") + " ",
-                        el("button", { type: "button", className: "chip-x", title: "移除假人", text: "×",
-                            onclick: () => act(() => Api.del("api/admin/placeholders/" + o.placeholder_id), "已移除假人") })]));
+                    // 假人：顯示由誰付這個床位、付多少（17.7.1：可指定金額，可修改）
+                    const who = o.payer ? "（" + o.payer + " 付" + (o.amount ? " " + money(o.amount) : "") + "）" : "";
+                    const li = el("li", { className: "is-placeholder", title: o.payer ? "由 " + o.payer + " 付" : "沒有指定誰付（由代墊人吸收）" }, [
+                        "👤 " + o.name + who + " ",
+                        el("button", { type: "button", className: "chip-x", title: "修改假人", text: "✎", "aria-label": "修改假人" }),
+                        el("button", { type: "button", className: "chip-x", title: "移除假人", text: "×", "aria-label": "移除假人",
+                            onclick: () => act(() => Api.del("api/admin/placeholders/" + o.placeholder_id), "已移除假人") })]);
+                    li.querySelector("[aria-label=修改假人]").addEventListener("click", () => {
+                        const open = li.nextElementSibling && li.nextElementSibling.classList.contains("ph-edit");
+                        if (open) { li.nextElementSibling.remove(); return; }
+                        li.after(el("li", { className: "ph-edit" }, [placeholderFields(o, (body) =>
+                            act(() => Api.put("api/admin/placeholders/" + o.placeholder_id, body), "已更新假人"), "儲存")]));
+                    });
+                    list.append(li);
                     continue;
                 }
                 list.append(el("li", null, [o.name + " ",
@@ -411,18 +420,40 @@ function renderAdminRoom(room, d, list, groupMembers) {
 
 /* 加入假人：有人臨時不去但已經付了錢，用假人占住床位，房內其他人分攤不變 */
 function placeholderForm(room) {
-    const label = el("input", { maxLength: 30, value: "假人", "aria-label": "假人名稱" });
-    const payer = el("select", { "aria-label": "這個床位由誰付" }, [el("option", { value: "", text: "不指定誰付" })]);
-    for (const m of state.members.filter((x) => x.uses_lodging)) payer.append(el("option", { value: String(m.id), text: m.name + " 付" }));
-    const add = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "加入假人" });
-    add.addEventListener("click", () => {
-        const name = label.value.trim() || "假人";
-        if (name.length > 30) { showToast("名稱最多 30 字"); return; }
-        act(() => Api.post("api/admin/placeholders", { room_id: room.id, label: name, payer_id: Number(payer.value) || null }), "已加入假人");
-    });
+    const fields = placeholderFields(null, (body) =>
+        act(() => Api.post("api/admin/placeholders", { room_id: room.id, ...body }), "已加入假人"), "加入假人");
     return collapsible("👤 加入假人（占床位）", "", el("div", { className: "stack" }, [
         el("p", { className: "small muted", text: "有人臨時不去、但已付了原本的住宿費時使用：假人占一個床位，房內其他人每人分攤的金額不變。選「誰付」會把這個床位的費用算在他身上。" }),
-        el("div", { className: "assign-row" }, [label, payer, add])]), "placeholder-fold");
+        el("p", { className: "small muted", text: "「指定金額」：不照這晚這間房的平均分攤，改成由他付這個金額（例如他實際交來的錢）；和平均分攤的差額由住宿代墊人吸收，代墊人實付會跟著變。" }),
+        fields]), "placeholder-fold");
+}
+
+/* 假人的欄位：名稱、由誰付、指定金額（選填）。新增與修改共用 */
+function placeholderFields(current, submit, buttonText) {
+    const label = el("input", { maxLength: 30, value: current ? current.name : "假人", "aria-label": "假人名稱" });
+    const payer = el("select", { "aria-label": "這個床位由誰付" }, [el("option", { value: "", text: "不指定誰付" })]);
+    for (const m of state.members.filter((x) => x.uses_lodging)) payer.append(el("option", { value: String(m.id), text: m.name + " 付" }));
+    if (current && current.payer_id) payer.value = String(current.payer_id);
+    const amount = el("input", { type: "number", min: "1", max: "200000", step: "1", inputMode: "numeric", className: "ph-amount",
+        placeholder: "指定金額（選填）", "aria-label": "指定金額（選填）", value: current && current.amount ? String(current.amount) : "" });
+    const syncAmount = () => {
+        amount.disabled = !payer.value;  // 要先選誰付，才能指定金額
+        if (!payer.value) amount.value = "";
+    };
+    payer.addEventListener("change", syncAmount);
+    syncAmount();
+    const btn = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: buttonText });
+    btn.addEventListener("click", () => {
+        const name = label.value.trim() || "假人";
+        if (name.length > 30) { showToast("名稱最多 30 字"); return; }
+        let value = null;
+        if (amount.value.trim()) {
+            value = Number(amount.value);
+            if (!Number.isInteger(value) || value < 1 || value > 200000) { showToast("金額請輸入 1～200000 的整數"); return; }
+        }
+        submit({ label: name, payer_id: Number(payer.value) || null, amount: value });
+    });
+    return el("div", { className: "assign-row" }, [label, payer, amount, btn]);
 }
 
 /* 可點的統計方塊：點了顯示名單（和成員的住宿頁一樣）；一起訂名單標出已選房／未選房 */

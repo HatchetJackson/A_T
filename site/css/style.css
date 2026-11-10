@@ -807,3 +807,8 @@ body.is-offline #applyCard { pointer-events: none; opacity: .6; }
 .cost-adj .adj-minus span:last-child { color: #2e7d4f; font-weight: 700; }
 .cost-adj .adj-plus span:last-child { color: #b5541c; font-weight: 700; }
 .cost-adj-total { border-top: 1px solid var(--line); padding-top: 4px; }
+
+/* 假人指定金額（17.7.1） */
+.ph-amount { width: 10em; }
+.beds .ph-edit { list-style: none; background: var(--bg); border-radius: 8px; padding: 6px; }
+.beds .ph-edit .assign-row { flex-wrap: wrap; }
