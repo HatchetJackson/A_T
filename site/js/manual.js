@@ -222,25 +222,67 @@ async function init() {
         document.getElementById("meBox").hidden = false;
     }
     document.getElementById("main").hidden = false;
-    const mine = myGuideKeys(session);
-    // 17.5：側邊欄只有一個「使用說明」；有多個身分時，頁面上方用分頁切換（網址 ?guide=xxx 仍可直接開某一份）
-    const asked = new URLSearchParams(location.search).get("guide");
-    const key = mine.includes(asked) || (session.is_admin && GUIDES[asked]) ? asked : mine[0];
+    guideKeys = myGuideKeys(session);
+    isAdminView = session.is_admin;
     const body = document.getElementById("manualBody");
     body.replaceChildren();
-    if (mine.length > 1) body.append(guideTabs(mine, key));
-    body.append(renderGuide(key));
+    // 17.5：有多個身分時，頁面上方用分頁切換；17.6：切換分頁不重新載入整頁（SPA 方式）
+    if (guideKeys.length > 1) body.append(guideTabs(guideKeys));
+    body.append(el("div", { id: "guideView" }));
+    showGuide(guideFromUrl(), { focus: false });
+    // 瀏覽器的「上一頁／下一頁」：依網址換回對應的說明（只按目錄跳到 #m0 這類錨點時，說明不變就不重畫）
+    window.addEventListener("popstate", () => {
+        const key = guideFromUrl();
+        if (key !== currentGuide) showGuide(key, { focus: true });
+    });
+}
+
+let guideKeys = [];
+let isAdminView = false;
+let currentGuide = null;
+
+/* 網址 ?guide=xxx → 要顯示哪一份（只接受這個人擁有的說明；管理員可看全部） */
+function guideFromUrl() {
+    const asked = new URLSearchParams(location.search).get("guide");
+    return guideKeys.includes(asked) || (isAdminView && GUIDES[asked]) ? asked : guideKeys[0];
+}
+
+/* 在原地換掉說明內容，不重新載入頁面 */
+function showGuide(key, { focus }) {
+    currentGuide = key;
+    document.getElementById("guideView").replaceChildren(renderGuide(key));
+    for (const a of document.querySelectorAll(".guide-tab")) {
+        if (a.dataset.guide === key) a.setAttribute("aria-current", "page");
+        else a.removeAttribute("aria-current");
+    }
+    document.title = "使用說明：" + (TAB_NAMES[key] || GUIDES[key].title[0]) + " User guide";
+    if (focus) {
+        // 換內容後回到頂端，並把焦點移到新說明的標題（讓螢幕閱讀器使用者知道內容換了）
+        window.scrollTo({ top: 0 });
+        const title = document.querySelector("#guideView .guide-title");
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+    }
 }
 
 const TAB_NAMES = { member: "一般", helper: "一般", driver: "駕駛", coach: "教練／領隊", officer: "社長／副社長",
     lodging: "住宿負責人", transport: "交通負責人" };
 
-function guideTabs(keys, current) {
+function guideTabs(keys) {
     return el("nav", { className: "guide-tabs", "aria-label": "選擇說明 Choose a guide" }, keys.map((k) => {
+        // 保留真正的連結：JS 沒載入、或按右鍵「在新分頁開啟」時照樣能用（漸進增強）
         const a = el("a", { className: "guide-tab", href: "manual.html?guide=" + k }, [
             el("span", { "aria-hidden": "true", text: GUIDES[k].icon + " " }),
             k === "helper" && keys.includes("member") ? "接送駕駛" : TAB_NAMES[k] || GUIDES[k].title[0]]);
-        if (k === current) a.setAttribute("aria-current", "page");
+        a.dataset.guide = k;
+        a.addEventListener("click", (event) => {
+            // Ctrl／Cmd／Shift／中鍵：交給瀏覽器（開新分頁、新視窗）
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            if (k === currentGuide) return;
+            history.pushState({ guide: k }, "", "manual.html?guide=" + k);  // 網址照樣可以分享、加書籤、重新整理
+            showGuide(k, { focus: true });
+        });
         return a;
     }));
 }
