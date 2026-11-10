@@ -33,7 +33,8 @@ def admin():
         from starlette.routing import Route
 
         def _t(request):
-            request.session["admin_email"] = "admin@test.dev"
+            from app.security import grant_admin
+            grant_admin(request, "admin@test.dev")
             return JSONResponse({})
         app.router.routes.insert(0, Route("/__test_admin_login", _t))
         assert c.get("/__test_admin_login").status_code == 200

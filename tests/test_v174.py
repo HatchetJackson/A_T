@@ -67,6 +67,7 @@ def test_identity_switch(admin, monkeypatch):
 
     monkeypatch.setattr(config, "IS_DEMO", True)
     with SessionLocal() as db:
+        ver_before = db.get(AppSettings, 1).admin_session_ver
         db.get(AppSettings, 1).demo_data = False
         db.commit()
     assert c.get("/api/demo/identities").status_code == 404  # 資料庫不是示範資料
@@ -112,7 +113,9 @@ def test_identity_switch(admin, monkeypatch):
         assert c.get("/api/demo/identities").status_code == 403
     finally:
         with SessionLocal() as db:
-            db.get(AppSettings, 1).demo_data = False
+            st = db.get(AppSettings, 1)
+            st.demo_data = False
+            st.admin_session_ver = ver_before  # 管理員登出會讓版本號 +1；還原，以免影響同一模組其他測試的管理員
             db.commit()
 
 

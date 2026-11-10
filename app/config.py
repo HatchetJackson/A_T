@@ -59,6 +59,7 @@ DEMO_HOST = os.getenv("DEMO_HOST", "demo.wke.csie.ncnu.edu.tw").strip().lower()
 DEMO_MY_NAME = os.getenv("DEMO_MY_NAME", "").strip()  # 選填：示範資料裡社長的名字
 PUBLIC_BASE_URL = ""
 DEMO_COOKIE_PATH = "/"
+SESSION_COOKIE = "lodging_session"
 if IS_DEMO:
     if not re.fullmatch(r"[A-Za-z0-9_-]{3,20}", DEMO_STUDENT_ID):
         raise RuntimeError("示範環境必須在 .env 設定 DEMO_STUDENT_ID（學號，英數字）")
@@ -67,4 +68,6 @@ if IS_DEMO:
     if len(DEMO_MY_NAME) > 30:
         raise RuntimeError("DEMO_MY_NAME 最多 30 字")
     PUBLIC_BASE_URL = f"https://{DEMO_HOST}/{DEMO_STUDENT_ID}/"
+    # 18.0：demo 網址全班共用同一個主機，cookie 名稱加上學號，避免和同學的 app 撞名（W10 講義建議）
     DEMO_COOKIE_PATH = f"/{DEMO_STUDENT_ID}/"
+    SESSION_COOKIE = f"{DEMO_STUDENT_ID}_lodging_session"

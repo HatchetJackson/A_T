@@ -1,10 +1,12 @@
 """身分驗證、CSRF 與登入限流。所有權限判斷都在後端完成。"""
 import hashlib
 import hmac
+import os
 import secrets
 import threading
 import time
 from collections import defaultdict, deque
+from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
@@ -92,9 +94,11 @@ def ensure_csrf(request: Request) -> str:
 
 
 def check_csrf(request: Request):
-    """所有會改資料的請求都必須帶 X-CSRF-Token，且與 session 中的值相同。"""
+    """所有會改資料的請求都必須帶 X-CSRF-Token，且與 session 中的值相同。
+    18.0 再加一層：瀏覽器有附 Origin 時，必須是本網站（W10 講義的方法 C）。"""
     if request.method in ("GET", "HEAD", "OPTIONS"):
         return
+    check_origin(request)
     sent = request.headers.get("x-csrf-token", "")
     expected = request.session.get("csrf", "")
     if not expected or not hmac.compare_digest(sent, expected):
@@ -107,7 +111,56 @@ def check_csrf(request: Request):
 def admin_logged_in(request: Request) -> bool:
     from .config import ADMIN_EMAILS
     email = request.session.get("admin_email")
-    return bool(email and email in ADMIN_EMAILS)
+    if not (email and email in ADMIN_EMAILS):
+        return False
+    # 18.0：session 上的版本號必須等於資料庫目前的版本號（管理員登出時 +1，舊 session 全部失效）
+    return request.session.get("admin_ver", 0) == admin_session_version()
+
+
+def admin_session_version() -> int:
+    from .db import AppSettings, SessionLocal
+    with SessionLocal() as db:
+        s = db.get(AppSettings, 1)
+        return s.admin_session_ver if s else 0
+
+
+def grant_admin(request: Request, email: str):
+    """管理員登入成功：記下 Email 與目前的管理員版本號，進入管理員模式。"""
+    request.session["admin_email"] = email
+    request.session["admin_ver"] = admin_session_version()
+    request.session["mode"] = "admin"
+
+
+def revoke_admin_sessions(db: Session):
+    """管理員登出：版本號 +1，所有裝置上的管理員 session（包括被複製的 cookie）立即失效。"""
+    from .db import AppSettings
+    s = db.get(AppSettings, 1)
+    if s is not None:
+        s.admin_session_ver = (s.admin_session_ver or 0) + 1
+        db.commit()
+
+
+def _allowed_origins(request: Request) -> set[str]:
+    """本網站的 origin（只比對主機與連接埠）：瀏覽器網址列上的主機。
+    正式環境 Render 會保留 Host；demo 經過學校 IIS 時 Host 可能被改成內部 IP，所以另外允許 DEMO_HOST。"""
+    from . import config
+    allowed = {request.headers.get("host", "").lower()}
+    # 反向代理若改寫了 Host，原本的主機通常放在 X-Forwarded-Host；跨站攻擊無法替受害者的瀏覽器設定這個標頭
+    allowed.update(h.strip().lower() for h in request.headers.get("x-forwarded-host", "").split(",") if h.strip())
+    if config.IS_DEMO:
+        allowed.add(config.DEMO_HOST)
+    allowed.update(h.strip().lower() for h in os.getenv("ALLOWED_ORIGIN_HOSTS", "").split(",") if h.strip())
+    allowed.discard("")
+    return allowed
+
+
+def check_origin(request: Request):
+    origin = request.headers.get("origin")
+    if origin is None:
+        return  # 舊瀏覽器或非瀏覽器工具不一定會附；仍有 CSRF token 與 SameSite 把關
+    host = urlsplit(origin).netloc.lower() if origin != "null" else ""
+    if not host or host not in _allowed_origins(request):
+        raise HTTPException(status_code=403, detail="請求來源不正確 / Request origin not allowed")
 
 
 def current_mode(request: Request) -> str:

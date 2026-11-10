@@ -34,6 +34,7 @@ from starlette.routing import Route  # noqa: E402
 
 from app import notify as nt  # noqa: E402
 from app.db import AppSettings, SessionLocal, init_db  # noqa: E402
+from app.security import grant_admin  # noqa: E402
 
 # 先建立資料表並蓋上「示範資料」標記，網站啟動時的檢查才會通過
 init_db()
@@ -90,8 +91,7 @@ SEED_ADMIN = "seed@demo.invalid"  # 只在這支腳本執行期間暫時加入�
 def main():
     config.ADMIN_EMAILS.add(SEED_ADMIN)
     def _admin(request):  # 只存在於這支腳本的行程裡，網站本身沒有這個路徑
-        request.session["admin_email"] = SEED_ADMIN
-        request.session["mode"] = "admin"
+        grant_admin(request, SEED_ADMIN)
         return JSONResponse({})
     app.router.routes.insert(0, Route("/__seed_admin", _admin))
 

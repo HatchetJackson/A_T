@@ -1,6 +1,6 @@
 # 比賽住宿與交通登記系統
 
-> 版本 17.7.2
+> 版本 18.0
 
 社團外出比賽用的住宿統計、分房與交通登記網站。FastAPI 後端 + 原生 HTML/CSS/JS 前端，部署在 Render，資料存在 Neon Postgres。成員頁面為中英雙語。
 
@@ -337,3 +337,13 @@ Render 免費方案閒置 15 分鐘會休眠。比賽前後大家實際在用的
 - 從學校出發的路段（學校 → 住宿處、學校 → 比賽場地），駕駛設定集合資訊時可以勾「校內」或「校外」（`car_meets.campus`，in／out／空白；其他路段一律存空白）。
 - 球員選車時，每台車的選項會直接顯示集合時間、校內／校外與地點；集合通知、交通看板、「安排完畢」後的集合資訊也都會標示。
 - 修正：17.7 的代付區塊樣式名稱用了 `sponsor-…`，被瀏覽器的廣告攔截器當成「贊助廣告」隱藏，已改名為 `behalf-…`。之後的樣式名稱避免使用 sponsor、ad、promo 等字。
+
+## 登出撤銷、Cookie 命名、Origin 驗證（版本 18.0，對應 W09／W10 講義）
+
+- **安全登出**：我們的 session 是「資料＋簽章」放在 cookie（Starlette `SessionMiddleware`），伺服器不另存，所以登出若只清瀏覽器，先前被複製的 cookie 仍有效。18.0 起：
+  - 成員登出時 `members.token_version` +1：這個人所有裝置、被複製的 cookie 都失效；**個人碼不變**，下次照常登入。
+  - 管理員登出時 `app_settings.admin_session_ver` +1：所有管理員 session 失效。Google 登入成功時 session 記下目前版本號（`grant_admin()`）。
+  - 副作用：同一人在手機與電腦都登入時，在一台登出，另一台也要重新登入。
+- **Cookie 命名**：demo 環境的 session cookie 改名為 `<DEMO_STUDENT_ID>_lodging_session`（W10 講義建議的學號前綴）；正式環境仍是 `lodging_session`，社員不會被登出。
+- **Origin 驗證**（CSRF 防護的第三層）：寫入請求若附 `Origin`，主機必須是本網站（`Host`、`X-Forwarded-Host`，demo 另允許 `DEMO_HOST`；必要時可用環境變數 `ALLOWED_ORIGIN_HOSTS` 補充），否則 403。
+- 文件：`docs/DEMO_DEVTOOLS.md`（F12 對照表）、`docs/DEMO_W09_W10.md`（講義觀念對照）。

@@ -1,11 +1,13 @@
 """管理員 Google OAuth 登入（W09）。Client Secret 只存在後端環境變數。"""
 from authlib.integrations.starlette_client import OAuth, OAuthError
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from sqlalchemy.orm import Session
 
 from .config import ADMIN_EMAILS, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
+from .db import get_db
 from .demo import OPERATOR, mark_operator, oauth_redirect_uri
-from .security import check_csrf
+from .security import admin_logged_in, check_csrf, grant_admin, revoke_admin_sessions
 
 router = APIRouter(prefix="/auth")
 
@@ -40,16 +42,20 @@ async def google_callback(request: Request):
     if not info.get("email_verified") or email not in ADMIN_EMAILS:
         request.session.pop("admin_email", None)
         return RedirectResponse("../../admin.html?error=forbidden", status_code=303)
-    request.session["admin_email"] = email
-    request.session["mode"] = "admin"  # Google 登入後進入管理員模式
+    grant_admin(request, email)  # Google 登入後進入管理員模式（記下目前的管理員版本號）
     mark_operator(request, email)  # 示範環境：這個瀏覽器可以切換示範身分
     return RedirectResponse("../../admin.html", status_code=303)
 
 
 @router.post("/admin-logout")
-def admin_logout(request: Request):
+def admin_logout(request: Request, db: Session = Depends(get_db)):
     check_csrf(request)
+    # 18.0：不只清掉這個瀏覽器的 cookie，也讓伺服器端的版本號 +1，
+    # 之前發出去的所有管理員 session（其他裝置、或被複製走的 cookie）一律失效
+    if admin_logged_in(request):
+        revoke_admin_sessions(db)
     request.session.pop("admin_email", None)
+    request.session.pop("admin_ver", None)
     request.session.pop(OPERATOR, None)
     request.session["mode"] = "member"
     return {"ok": True}

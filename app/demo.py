@@ -19,10 +19,9 @@ from sqlalchemy.orm import Session
 
 from . import config
 from .db import AppSettings, Member, SessionLocal, get_db
-from .security import check_csrf, ensure_csrf
+from .security import check_csrf, ensure_csrf, grant_admin
 from .tags import all_tags
 
-SESSION_COOKIE = "lodging_session"
 
 
 def via_proxy(request: Request) -> bool:
@@ -63,7 +62,7 @@ class ProxyCookieMiddleware:
             if message["type"] == "http.response.start":
                 fixed = []
                 for name, value in message.get("headers", []):
-                    if name.lower() == b"set-cookie" and value.startswith(SESSION_COOKIE.encode() + b"="):
+                    if name.lower() == b"set-cookie" and value.startswith(config.SESSION_COOKIE.encode() + b"="):
                         value = _restrict_cookie(value.decode("latin-1")).encode("latin-1")
                     fixed.append((name, value))
                 message["headers"] = fixed
@@ -127,8 +126,7 @@ def switch(body: SwitchIn, request: Request, db: Session = Depends(get_db)):
     if body.member_id is None:
         request.session.pop("member_id", None)
         request.session.pop("member_ver", None)
-        request.session["admin_email"] = request.session[OPERATOR]  # 回到操作者自己的 Google 管理員身分
-        request.session["mode"] = "admin"
+        grant_admin(request, request.session[OPERATOR])  # 回到操作者自己的 Google 管理員身分
         return {"ok": True, "to": "admin"}
     m = db.get(Member, body.member_id)
     if m is None:

@@ -120,7 +120,9 @@ curl.exe -i http://<校內IPv4>:7777/healthz
 
 | 問題 | 做法 |
 | --- | --- |
-| 全班共用 `demo.wke...` 同一個網域 | 經過代理時，登入 cookie 限定 `Path=/<學號>/` 並加上 `Secure`，不會被送到其他同學的網站；Service Worker 的快取名稱加上路徑前綴，不會互相清除 |
+| 全班共用 `demo.wke...` 同一個網域 | 經過代理時，登入 cookie 限定 `Path=/<學號>/` 並加上 `Secure`，不會被送到其他同學的網站；cookie 名稱是 `<學號>_lodging_session`，不會和同學撞名（18.0）；Service Worker 的快取名稱加上路徑前綴，不會互相清除 |
+| 登出後 cookie 被複製還能用嗎 | 不能（18.0）：登出時伺服器端的版本號 +1，舊 cookie 一律失效 |
+| 別的網站送來的請求 | CSRF token、SameSite=Lax，再加上檢查 `Origin` 必須是本網站（18.0） |
 | 不能拿真實個資示範 | 示範環境刻意不讀 `DATABASE_URL`，只能用本機 SQLite；啟動時若資料庫沒有「示範資料」標記就拒絕啟動 |
 | 經過代理後伺服器看不到真實來源 | 示範環境用代理附上的 `X-Forwarded-For` 做登入限流；這個標頭可被偽造，所以只在示範環境使用 |
 | Google 回呼網址 | 經過代理時改用公開網址 `https://demo.../<學號>/auth/google/callback`，不用伺服器自己看到的內部 IP |

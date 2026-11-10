@@ -43,6 +43,8 @@ class AppSettings(Base):
     viewers_migrated: Mapped[bool] = mapped_column(Boolean, default=False)  # 舊「檢視者」已轉成負責人
     fare_long: Mapped[int] = mapped_column(Integer, default=0)   # 遠程每人每趟車資
     fare_short: Mapped[int] = mapped_column(Integer, default=0)  # 近程每人每趟車資
+    # 18.0：管理員登入的版本號。管理員登出時 +1，之前發出去的所有管理員 session（含被複製的）一律失效
+    admin_session_ver: Mapped[int] = mapped_column(Integer, default=0)
     demo_data: Mapped[bool] = mapped_column(Boolean, default=False)  # 17.4：這個資料庫是 seed_demo 產生的虛構資料
 
 
@@ -389,6 +391,7 @@ _ADDED_COLUMNS = {
     },
     "app_settings": {
         "demo_data": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "admin_session_ver": "INTEGER NOT NULL DEFAULT 0",
         "origin_name": "VARCHAR(30) NOT NULL DEFAULT '學校'",
         "transport_locked": "BOOLEAN NOT NULL DEFAULT FALSE",
         "bus_payer_id": "INTEGER",

@@ -10,7 +10,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import push  # noqa: F401  註冊「寫入後送推播」的事件
 from . import routes_admin, routes_auth, routes_member, routes_history, routes_messages, routes_notices, routes_officers, routes_payments, routes_phonebook, routes_push, routes_transport
 from . import demo
-from .config import HARDENED, IS_DEMO, IS_PROD, SECRET_KEY
+from .config import HARDENED, IS_DEMO, IS_PROD, SECRET_KEY, SESSION_COOKIE
 from .db import init_db
 
 SITE_DIR = Path(__file__).resolve().parent.parent / "site"
@@ -29,7 +29,7 @@ app = FastAPI(lifespan=lifespan, docs_url=None if HARDENED else "/docs",
               redoc_url=None, openapi_url=None if HARDENED else "/openapi.json")
 
 # Session cookie：HttpOnly（JS 讀不到）、SameSite=Lax、正式環境僅限 HTTPS
-app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, session_cookie="lodging_session",
+app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, session_cookie=SESSION_COOKIE,
                    max_age=60 * 60 * 24 * 14, same_site="lax", https_only=IS_PROD)
 if IS_DEMO:
     # 示範環境：經過學校代理的請求，session cookie 限定在 /<學號>/ 並加上 Secure（見 app/demo.py）

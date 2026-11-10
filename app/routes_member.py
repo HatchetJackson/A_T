@@ -80,8 +80,13 @@ def member_login(body: MemberLogin, request: Request, db: Session = Depends(get_
 
 
 @router.post("/logout")
-def member_logout(request: Request):
+def member_logout(request: Request, db: Session = Depends(get_db)):
     check_csrf(request)
+    # 18.0：版本號 +1，這個人之前發出去的所有 session（其他裝置、被複製的 cookie）一律失效；個人碼不變
+    m = db.get(Member, request.session.get("member_id") or 0)
+    if m is not None and m.token_version == request.session.get("member_ver"):
+        m.token_version += 1
+        db.commit()
     request.session.pop("member_id", None)
     request.session.pop("member_ver", None)
     if admin_logged_in(request):
