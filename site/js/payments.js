@@ -62,7 +62,10 @@ function renderPayments(container, data) {
             const list = el("div", { className: "pay-nights" });
             for (const n of r.nights) list.append(el("span", { text: formatDay(n.day) + " " + n.room + "：" + money(n.share) }));
             // 明細預設收合，點開才看；列印時會自動全部展開
-            const details = r.nights.length ? collapsible(r.nights.length + " 晚", "", list) : el("span", { className: "muted", text: "—" });
+            const nightsBox = r.nights.length ? collapsible(r.nights.length + " 晚", "", list) : el("span", { className: "muted", text: "—" });
+            // 代付（17.7）：直接顯示，不收合
+            const adj = sponsorLines(r);
+            const details = adj ? el("div", null, [nightsBox, adj]) : nightsBox;
 
             const status = el("div", { className: "pay-status" });
             if (r.is_payer && p) {
@@ -75,6 +78,11 @@ function renderPayments(container, data) {
             if (r.paid) {
                 status.append(el("span", { className: "tag-paid", text: "已付 Paid " + money(r.paid_amount) }));
                 if (r.changed) status.append(el("span", { className: "tag-warn", text: "金額已變動 Amount changed" }));
+                if (r.changed && r.total < r.paid_amount && data.can_edit) {
+                    // 付款後金額變少：常見的情況是取消不去，但房間不能退
+                    status.append(el("p", { className: "pay-hint small" }, ["如果他取消不去、但已付的住宿費不退：到「住宿管理」在他原本的房間新增「假人」並指定由他付，",
+                        "其他人的分攤就不會變，他的應付也會回到已付的金額。"]));
+                }
             }
             if (!r.paid && r.total === 0) {
                 status.append(el("span", { className: "muted small", text: "不需付 None due" }));
@@ -118,7 +126,94 @@ function renderPayments(container, data) {
     filter.querySelector("input").addEventListener("change", draw);
     draw();
     container.replaceChildren(printHead, el("div", { className: "pay-tools no-print" }, [filter, pdfBtn]),
-        summary, payerBox, el("div", { className: "table-wrap" }, [table]));
+        summary, payerBox, el("div", { className: "table-wrap" }, [table]), sponsorSection(container, data));
+}
+
+/* 付款表格中「代付」的說明行：誰幫我付、我幫誰付 */
+function sponsorLines(r) {
+    if (!r.covered.length && !r.covers.length) return null;
+    const box = el("div", { className: "pay-adj" });
+    if (r.covered.length || r.covers.length) box.append(el("span", { className: "muted small", text: "自己的房費 " + money(r.base) }));
+    for (const c of r.covered) box.append(el("span", { className: "adj-minus", text: "由 " + c.name + " 代付 −" + money(c.amount) }));
+    for (const c of r.covers) box.append(el("span", { className: "adj-plus", text: "幫 " + c.name + " 代付 +" + money(c.amount) }));
+    return box;
+}
+
+/* ---- 代付住宿費（17.7）：住宿負責人、管理員可以設定；社長、副社長可以查看 ---- */
+function sponsorSection(container, data) {
+    const list = el("ul", { className: "sponsor-list" });
+    for (const sp of data.sponsors) {
+        const set = sp.amount === null ? "全額" : money(sp.amount);
+        const li = el("li", { className: "sponsor-item" }, [
+            el("span", { className: "sponsor-who" }, [el("strong", { text: sp.sponsor }), " 幫 ", el("strong", { text: sp.beneficiary }), " 付"]),
+            el("span", { className: "sponsor-amt", text: set + (sp.amount === null ? "（目前 " + money(sp.effective) + "）" : "") }),
+            sp.note ? el("span", { className: "muted small", text: sp.note }) : null,
+            sp.capped ? el("span", { className: "tag-warn", text: "對方房費只有 " + money(sp.effective) + "，只抵這麼多" }) : null
+        ]);
+        if (data.can_edit) {
+            li.append(el("button", { type: "button", className: "btn btn-ghost btn-sm no-print", text: "刪除", onclick: async () => {
+                if (!confirm("取消「" + sp.sponsor + " 幫 " + sp.beneficiary + " 付」？兩個人都會收到通知。")) return;
+                try {
+                    await Api.del("api/payments/sponsors/" + sp.id);
+                    showToast("已取消代付");
+                    await loadPayments(container);
+                } catch (error) {
+                    showToast(error.message);
+                }
+            } }));
+        }
+        list.append(li);
+    }
+    const section = el("section", { className: "sponsor-box" }, [
+        el("h3", { className: "sponsor-title" }, ["代付住宿費 ", el("span", { className: "en-inline", text: "Paid on behalf" })]),
+        el("p", { className: "small muted", text: "例如社長幫接送駕駛付住宿費。代付人的應付會增加、被代付的人會減少，兩人都會收到通知；總額不變。" }),
+        data.sponsors.length ? list : el("p", { className: "muted small", text: "目前沒有代付設定。" })
+    ]);
+    if (data.can_edit && data.members.length > 1) section.append(sponsorForm(container, data));
+    return section;
+}
+
+function sponsorForm(container, data) {
+    const opts = (label) => [el("option", { value: "", text: label }),
+        ...data.members.map((m) => el("option", { value: String(m.id), text: m.name }))];
+    const sponsor = el("select", { required: true, "aria-label": "代付人" }, opts("代付人…"));
+    const ben = el("select", { required: true, "aria-label": "被代付的人" }, opts("幫誰付…"));
+    const full = el("input", { type: "radio", name: "sponsorMode", value: "full", checked: true });
+    const part = el("input", { type: "radio", name: "sponsorMode", value: "part" });
+    const amount = el("input", { type: "number", min: "1", max: "200000", step: "1", inputMode: "numeric",
+        placeholder: "金額", disabled: true, className: "sponsor-amount", "aria-label": "代付金額" });
+    full.addEventListener("change", () => { amount.disabled = true; });
+    part.addEventListener("change", () => { amount.disabled = false; amount.focus(); });
+    const note = el("input", { type: "text", maxLength: 40, placeholder: "備註（選填），例如：接送駕駛住宿", "aria-label": "備註" });
+    const submit = el("button", { type: "submit", className: "btn btn-primary btn-sm", text: "新增代付" });
+    const form = el("form", { className: "sponsor-form no-print" }, [
+        el("div", { className: "inline-form" }, [sponsor, el("span", { text: "幫" }), ben, el("span", { text: "付" })]),
+        el("div", { className: "inline-form" }, [
+            el("label", null, [full, " 全額（他自己的房費全部）"]),
+            el("label", null, [part, " 指定金額 "]), amount]),
+        el("div", { className: "inline-form" }, [note, submit])
+    ]);
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!sponsor.value || !ben.value) { showToast("請選擇代付人與被代付的人"); return; }
+        if (sponsor.value === ben.value) { showToast("代付人和被代付的人不能是同一個人"); return; }
+        const body = { sponsor_id: Number(sponsor.value), beneficiary_id: Number(ben.value), note: note.value.trim(), amount: null };
+        if (part.checked) {
+            const n = Number(amount.value);
+            if (!Number.isInteger(n) || n < 1) { showToast("請輸入正整數金額"); return; }
+            body.amount = n;
+        }
+        submit.disabled = true;
+        try {
+            await Api.post("api/payments/sponsors", body);
+            showToast("已新增代付，兩個人都已收到通知");
+            await loadPayments(container);
+        } catch (error) {
+            showToast(error.message);
+            submit.disabled = false;
+        }
+    });
+    return form;
 }
 
 /* 只列印付款區塊：瀏覽器的列印視窗選「另存為 PDF」即可下載 */

@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -10,7 +10,7 @@ from . import services as sv
 from . import history as hs
 from . import transport as tp
 from .db import (uses_lodging, PushSubscription, Assignment, Attendance, Car, CarLeg, CarMeet, CompetitionDate, MatchInfo, Member,
-                 MinibusDay, MinibusLeg, Room, RoomPlaceholder, RoomType, TransportChoice, DriverApplication, get_db)
+                 LodgingSponsor, MinibusDay, MinibusLeg, Room, RoomPlaceholder, RoomType, TransportChoice, DriverApplication, get_db)
 from .schemas import (DateRangeCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
                       RoomTypeCreate, RoomTypePrice, SettingsUpdate, PositionsUpdate,
                       AssignMember, PlaceholderIn, ReserveRoom, RoleUpdate)
@@ -168,6 +168,8 @@ def delete_member(member_id: int, db: Session = Depends(get_db)):
     db.execute(delete(DriverApplication).where(DriverApplication.member_id == member_id))
     db.execute(delete(PushSubscription).where(PushSubscription.member_id == member_id))
     db.execute(update(RoomPlaceholder).where(RoomPlaceholder.payer_id == member_id).values(payer_id=None))
+    db.execute(delete(LodgingSponsor).where(or_(LodgingSponsor.sponsor_id == member_id,
+                                                LodgingSponsor.beneficiary_id == member_id)))
     settings_row = sv.settings(db)
     if settings_row.bus_payer_id == member_id:
         settings_row.bus_payer_id = None

@@ -134,6 +134,19 @@ class PaidUpdate(BaseModel):
     paid: bool
 
 
+class SponsorIn(BaseModel):
+    """代付住宿費（17.7）：amount 空白代表全額。"""
+    sponsor_id: int
+    beneficiary_id: int
+    amount: int | None = Field(default=None, ge=1, le=200000)
+    note: str = Field(default="", max_length=40)
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, v: str) -> str:
+        return _clean(v)
+
+
 class AssignMember(BaseModel):
     member_id: int
     # 同時套用到此人其他「一起訂」的晚上中，同名（label 相同）的房間

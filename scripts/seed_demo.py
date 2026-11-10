@@ -142,9 +142,9 @@ def main():
             "劉子晴": {0: ("group", False)},         # 只住宿不比賽
             "黃柏翰": {2: ("absent", True)},
         }
+        # 接送駕駛預設不使用住宿；示範「社長開放她一起住、並幫她付住宿費」
+        ok(cs[PRESIDENT].post(f"/api/officers/{ids['周芷涵']}/helper-lodging", json={"enabled": True}), "開放住宿")
         for name in ids:
-            if name == "周芷涵":
-                continue  # 接送駕駛預設不使用住宿功能
             entries = []
             for i, d in enumerate(ok(cs[name].get("/api/attendance"), "出席")["dates"]):
                 mode, plays = special.get(name, {}).get(i, ("group" if d["lodging"] else "day_trip", True))
@@ -155,7 +155,7 @@ def main():
 
         # 選房：大部分人選好，留一兩位還沒選，畫面上才看得到「尚未選房」
         board = ok(cs[PRESIDENT].get("/api/board"), "選房看板")
-        order = [PRESIDENT, "陳宥廷", "張家豪", "黃柏翰", "王思妤", "劉子晴", "李建宏"]
+        order = [PRESIDENT, "陳宥廷", "張家豪", "黃柏翰", "王思妤", "劉子晴", "李建宏", "周芷涵"]
         for d in board["dates"]:
             rooms = [r for r in d.get("rooms", [])]
             if not rooms:
@@ -164,6 +164,8 @@ def main():
                 for r in rooms:
                     if cs[name].post(f"/api/rooms/{r['id']}/join").status_code == 200:
                         break
+        ok(cs["王思妤"].post("/api/payments/sponsors", json={"sponsor_id": ids[PRESIDENT], "beneficiary_id": ids["周芷涵"],
+                                                            "note": "接送駕駛住宿"}), "代付")
         ok(admin.post(f"/api/payments/{ids[PRESIDENT]}", json={"paid": True}), "付款")
         ok(admin.post(f"/api/payments/{ids['陳宥廷']}", json={"paid": True}), "付款")
 

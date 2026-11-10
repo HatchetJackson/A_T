@@ -1,14 +1,14 @@
 """幹部指派：社長、副社長（與管理員）可以指派住宿負責人、交通負責人。
 社長、副社長本身只能由管理員在管理頁指定。"""
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from . import history as hs
 from . import notify as nt
 from . import services as sv
 from . import transport as tp
-from .db import Assignment, Attendance, Member, RoomPlaceholder, get_db
+from .db import Assignment, Attendance, LodgingSponsor, Member, RoomPlaceholder, get_db
 from .schemas import HelperLodgingUpdate, ManagersUpdate
 from .security import current_officer
 
@@ -56,6 +56,8 @@ def set_helper_lodging(member_id: int, body: HelperLodgingUpdate, request: Reque
         db.execute(delete(Assignment).where(Assignment.member_id == m.id))
         db.execute(delete(Attendance).where(Attendance.member_id == m.id))
         db.execute(update(RoomPlaceholder).where(RoomPlaceholder.payer_id == m.id).values(payer_id=None))
+        # 不再使用住宿：和他有關的代付設定一併移除（17.7）
+        db.execute(delete(LodgingSponsor).where(or_(LodgingSponsor.sponsor_id == m.id, LodgingSponsor.beneficiary_id == m.id)))
         s = sv.settings(db)
         if s.lodging_payer_id == m.id:
             s.lodging_payer_id = None

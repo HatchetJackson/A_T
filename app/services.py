@@ -4,7 +4,7 @@ from datetime import timedelta
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from .db import (lodging_member_filter, AppSettings, Assignment, Attendance, CompetitionDate, Member,
+from .db import (lodging_member_filter, AppSettings, Assignment, Attendance, CompetitionDate, LodgingSponsor, Member,
                  Room, RoomPlaceholder, RoomType)
 
 
@@ -168,6 +168,49 @@ def member_costs(db: Session) -> dict[int, dict]:
         entry["total"] += share
     for entry in out.values():
         entry["nights"].sort(key=lambda n: n["day"])
+        entry["base"] = entry["total"]
+        entry["covered"] = []  # 別人幫我付
+        entry["covers"] = []   # 我幫別人付
+    apply_sponsors(db, out)
+    return out
+
+
+def apply_sponsors(db: Session, out: dict[int, dict]):
+    """代付（17.7）：被代付者應付減少、代付人應付增加。
+    只抵被代付者「自己的房費」（base），依建立順序扣，扣到 0 為止；金額比房費大時只算房費（capped）。"""
+    sponsors = db.scalars(select(LodgingSponsor).order_by(LodgingSponsor.id)).all()
+    if not sponsors:
+        return
+    names = dict(db.execute(select(Member.id, Member.name)).all())
+    remaining = {mid: e["base"] for mid, e in out.items()}
+    for sp in sponsors:
+        if sp.sponsor_id not in names or sp.beneficiary_id not in names:
+            continue
+        left = remaining.get(sp.beneficiary_id, 0)
+        want = left if sp.amount is None else sp.amount
+        eff = max(0, min(want, left))
+        remaining[sp.beneficiary_id] = left - eff
+        info = {"id": sp.id, "amount": eff, "set": sp.amount, "note": sp.note,
+                "capped": sp.amount is not None and eff < sp.amount}
+        ben = out.setdefault(sp.beneficiary_id, {"total": 0, "nights": [], "base": 0, "covered": [], "covers": []})
+        ben["covered"].append({**info, "name": names[sp.sponsor_id]})
+        ben["total"] -= eff
+        spo = out.setdefault(sp.sponsor_id, {"total": 0, "nights": [], "base": 0, "covered": [], "covers": []})
+        spo["covers"].append({**info, "name": names[sp.beneficiary_id]})
+        spo["total"] += eff
+
+
+def sponsor_list(db: Session, costs: dict[int, dict] | None = None) -> list[dict]:
+    """代付設定清單（付款管理頁用）：設定的金額與目前實際抵掉的金額。"""
+    costs = costs if costs is not None else member_costs(db)
+    names = dict(db.execute(select(Member.id, Member.name)).all())
+    out = []
+    for sp in db.scalars(select(LodgingSponsor).order_by(LodgingSponsor.id)):
+        eff = next((c for c in costs.get(sp.beneficiary_id, {}).get("covered", []) if c["id"] == sp.id), None)
+        out.append({"id": sp.id, "sponsor_id": sp.sponsor_id, "sponsor": names.get(sp.sponsor_id, "?"),
+                    "beneficiary_id": sp.beneficiary_id, "beneficiary": names.get(sp.beneficiary_id, "?"),
+                    "amount": sp.amount, "note": sp.note, "effective": eff["amount"] if eff else 0,
+                    "capped": bool(eff and eff["capped"])})
     return out
 
 
@@ -183,8 +226,9 @@ def payment_rows(db: Session) -> list[dict]:
     payer_id = settings(db).lodging_payer_id
     rows = []
     for m in db.scalars(select(Member).where(lodging_member_filter()).order_by(Member.name)):
-        c = costs.get(m.id, {"total": 0, "nights": []})
+        c = costs.get(m.id, {"total": 0, "nights": [], "base": 0, "covered": [], "covers": []})
         rows.append({"member_id": m.id, "name": m.name, "total": c["total"], "nights": c["nights"],
+                     "base": c["base"], "covered": c["covered"], "covers": c["covers"],
                      "paid": m.paid, "paid_amount": m.paid_amount, "is_payer": m.id == payer_id,
                      "changed": m.paid and m.paid_amount != c["total"]})
     return rows

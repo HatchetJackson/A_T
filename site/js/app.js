@@ -271,7 +271,9 @@ function renderMyCost(cost, phase) {
             el("p", { className: "small muted", text: "還沒收到 Still to collect：" + money(p.outstanding) })]));
         return;
     }
-    if (cost.nights.length === 0) {
+    const covered = cost.covered || [];
+    const covers = cost.covers || [];
+    if (cost.nights.length === 0 && !covers.length) {
         body.append(el("p", { className: "muted small" }, [bi("你目前沒有和大家一起住的房間，所以不需付團體住宿費。",
             "You have no team-booked room, so there is no team lodging fee.")]));
         return;
@@ -286,7 +288,19 @@ function renderMyCost(cost, phase) {
     for (const n of cost.nights) {
         list.append(el("li", null, [el("span", { text: formatDay(n.day) + " " + n.room }), el("span", { text: money(n.share) })]));
     }
-    body.append(head, collapsible("明細（" + cost.nights.length + " 晚）", "Details", list));
+    body.append(head);
+    if (cost.nights.length) body.append(collapsible("明細（" + cost.nights.length + " 晚）", "Details", list));
+    // 代付（17.7）：誰幫你付、你幫誰付
+    if (covered.length || covers.length) {
+        const adj = el("ul", { className: "cost-list cost-adj" }, [
+            el("li", null, [el("span", { text: "自己的房費 Your rooms" }), el("span", { text: money(cost.base) })])]);
+        for (const c of covered) adj.append(el("li", { className: "adj-minus" }, [
+            el("span", { text: c.name + " 幫你付" + (c.note ? "（" + c.note + "）" : "") }), el("span", { text: "−" + money(c.amount) })]));
+        for (const c of covers) adj.append(el("li", { className: "adj-plus" }, [
+            el("span", { text: "你幫 " + c.name + " 付" + (c.note ? "（" + c.note + "）" : "") }), el("span", { text: "+" + money(c.amount) })]));
+        adj.append(el("li", { className: "cost-adj-total" }, [el("span", { text: "你要付 You pay" }), el("strong", { text: money(cost.total) })]));
+        body.append(adj);
+    }
     if (cost.paid && cost.changed) {
         body.append(el("p", { className: "notice" }, [bi("你付款後金額有變動（已付 " + money(cost.paid_amount) + "），請和負責人確認。",
             "Your amount changed after payment (paid " + money(cost.paid_amount) + "). Please check with the organizer.")]));

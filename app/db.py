@@ -194,6 +194,20 @@ class RoomPlaceholder(Base):
     payer_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+class LodgingSponsor(Base):
+    """代付住宿費（17.7）：sponsor 幫 beneficiary 付住宿費。
+    amount 為 None 代表「全額」（被代付者自己的房費全部由代付人負擔）；有金額時最多抵到被代付者的房費為止。
+    代付只是「誰付」的轉移：被代付者應付減少、代付人應付增加，全部人加起來的總額不變。"""
+    __tablename__ = "lodging_sponsors"
+    __table_args__ = (UniqueConstraint("sponsor_id", "beneficiary_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sponsor_id: Mapped[int] = mapped_column(Integer, index=True)
+    beneficiary_id: Mapped[int] = mapped_column(Integer, index=True)
+    amount: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    note: Mapped[str] = mapped_column(String(40), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class CarLeg(Base):
     """這台車在哪天的哪一段可以搭。"""
     __tablename__ = "car_legs"

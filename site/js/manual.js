@@ -132,6 +132,12 @@ const GUIDES = {
                 ["收到錢後按「標記已付」；標記後若金額變動（例如有人換房）會出現「金額已變動」，確認後按「以新金額標記」。", "Mark paid; re-mark when the amount changes."],
                 ["代墊人那一列不依房間計算：代墊人實付 = 住宿費總額（所有房間的房價，含空房）− 已從其他人收到的錢。", "The payer’s amount is hotel total minus what has been collected."],
                 ["可勾「只顯示需付款的人」；「下載 PDF」會開啟列印視窗，選「另存為 PDF」。", "Filter people who owe; Download PDF opens print."]] },
+            { icon: "🤝", name: ["代付住宿費", "Paid on behalf"], where: ["側邊欄 → 住宿費 → 最下方「代付住宿費」", "Lodging fees → Paid on behalf"], steps: [
+                ["選「代付人」幫「誰」付，再選「全額」或「指定金額」，可加備註（例如：接送駕駛住宿），按「新增代付」。", "Choose who pays for whom, full or a fixed amount, then add."],
+                ["被代付的人應付會減少、代付人會增加，兩人都會收到通知；所有人的應付加起來不變。", "One person’s amount goes down, the other’s up; both are notified; the total is unchanged."],
+                ["要改金額：先刪除那筆設定再重新新增。", "To change the amount, delete and add again."]],
+              tips: [["「全額」會跟著對方的房費自動變動；指定金額比對方的房費大時，只會抵到房費為止，畫面會提醒。", "“Full” follows their room cost; a fixed amount never exceeds it."],
+                     ["代付只抵對方「自己的房費」。如果有人取消不去但錢不退，請用住宿管理的「假人」處理（見「房間」說明）。", "For dropouts who are not refunded, use a placeholder instead."]] },
             { icon: "🕘", name: ["變更紀錄與通知", "History and alerts"], where: ["側邊欄 → 變更紀錄／通知", "Sidebar"], steps: [
                 ["可看到每個人出席與房間的每次修改；紅底代表從「和大家一起訂」改成其他選項。", "Red rows left team booking."],
                 ["開放選房後，有人在「一起訂（含只住宿）」與「自己訂、當日返回、沒有去」兩組之間改變，或有新成員第一次填寫時，你會收到通知。", "After rooms open, you are alerted when someone joins or leaves team booking, or fills in for the first time."]] }

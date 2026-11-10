@@ -784,3 +784,26 @@ body.is-offline #applyCard { pointer-events: none; opacity: .6; }
   background: var(--card, #fff); color: inherit; text-decoration: none; font-weight: 700; font-size: .88rem; }
 .guide-tab:hover { border-color: var(--brand); }
 .guide-tab[aria-current="page"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+/* 代付住宿費（17.7） */
+.pay-adj { display: grid; gap: 2px; margin-top: 4px; font-size: .82rem; }
+.adj-minus { color: #2e7d4f; }
+.adj-plus { color: #b5541c; }
+.pay-hint { margin: 6px 0 0; padding: 6px 8px; border-radius: 8px; background: var(--warn-soft); color: var(--warn-ink); max-width: 34em; }
+.sponsor-box { margin-top: 18px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: #fffaf5; }
+.sponsor-title { margin: 0 0 4px; font-size: 1rem; }
+.sponsor-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.sponsor-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
+.sponsor-amt { font-weight: 800; }
+.sponsor-item .btn { margin-left: auto; }
+.sponsor-form { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.sponsor-form select { min-width: 8em; }
+.sponsor-form label { display: inline-flex; align-items: center; gap: .3rem; margin: 0; font-weight: 600; white-space: nowrap; }
+.sponsor-form label input { width: auto; margin: 0; }
+.sponsor-form .inline-form { align-items: center; }
+.sponsor-amount { width: 8em; }
+.sponsor-form input[type=text] { flex: 1 1 14em; min-width: 0; }
+.cost-adj { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 6px; }
+.cost-adj .adj-minus span:last-child { color: #2e7d4f; font-weight: 700; }
+.cost-adj .adj-plus span:last-child { color: #b5541c; font-weight: 700; }
+.cost-adj-total { border-top: 1px solid var(--line); padding-top: 4px; }
