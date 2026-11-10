@@ -291,6 +291,7 @@ class MeetIn(BaseModel):
     time: str = Field(default="", max_length=5)
     place: str = Field(default="", max_length=80)
     map_url: str = Field(default="", max_length=300)
+    campus: Literal["", "in", "out"] = ""  # 17.7.2：從學校出發時集合在校內 in／校外 out
 
     _m = field_validator("map_url")(classmethod(lambda cls, v: map_url(v)))
 

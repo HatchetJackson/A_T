@@ -76,6 +76,7 @@ const GUIDES = {
               warn: [["如果你把自己的交通改成不開車，交通負責人、社長、副社長和這段的乘客都會收到通知。", "If you switch away from driving, managers and your passengers are notified."]] },
             { icon: "📍", name: ["集合時間地點與一鍵通知", "Meeting info and notify"], where: ["我的開車行程 → 每一段的「集合時間／集合地點」", "My driving → each leg"], steps: [
                 ["出發的路段（學校 → 住宿處、學校 → 比賽場地、住宿處 → 比賽場地）可以填集合時間與地點，按「儲存」。", "For departure legs, fill in the time and place and press Save."],
+                ["從學校出發的路段（學校 → 住宿處、學校 → 比賽場地）可以再勾「校內」或「校外」，球員選車時就會看到，方便挑離自己近的車。", "For legs leaving school, mark on or off campus; riders see it when choosing a car."],
                 ["地點也可以貼上 Google 地圖的分享連結（在 Google 地圖按「分享 → 複製連結」），乘客點了就能直接導航。", "You can also paste a Google Maps share link so passengers can navigate."],
                 ["按「通知乘客」會把集合資訊私訊給這一段搭你車的所有乘客（會先自動儲存）。", "“Notify” sends the meeting info to this leg’s passengers."]],
               tips: [["乘客在交通頁也看得到你設定的集合資訊；改了時間地點記得再通知一次。", "Passengers also see it on their Transport page; notify again after changes."]] },

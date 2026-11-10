@@ -785,24 +785,24 @@ body.is-offline #applyCard { pointer-events: none; opacity: .6; }
 .guide-tab:hover { border-color: var(--brand); }
 .guide-tab[aria-current="page"] { background: var(--brand); border-color: var(--brand); color: #fff; }
 
-/* 代付住宿費（17.7） */
+/* 代付住宿費（17.7）。樣式名稱不要用 sponsor／ad／promo 等字：廣告攔截器會把它們當廣告藏起來（17.7.2 修正） */
 .pay-adj { display: grid; gap: 2px; margin-top: 4px; font-size: .82rem; }
 .adj-minus { color: #2e7d4f; }
 .adj-plus { color: #b5541c; }
 .pay-hint { margin: 6px 0 0; padding: 6px 8px; border-radius: 8px; background: var(--warn-soft); color: var(--warn-ink); max-width: 34em; }
-.sponsor-box { margin-top: 18px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: #fffaf5; }
-.sponsor-title { margin: 0 0 4px; font-size: 1rem; }
-.sponsor-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
-.sponsor-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
-.sponsor-amt { font-weight: 800; }
-.sponsor-item .btn { margin-left: auto; }
-.sponsor-form { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
-.sponsor-form select { min-width: 8em; }
-.sponsor-form label { display: inline-flex; align-items: center; gap: .3rem; margin: 0; font-weight: 600; white-space: nowrap; }
-.sponsor-form label input { width: auto; margin: 0; }
-.sponsor-form .inline-form { align-items: center; }
-.sponsor-amount { width: 8em; }
-.sponsor-form input[type=text] { flex: 1 1 14em; min-width: 0; }
+.behalf-box { margin-top: 18px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: #fffaf5; }
+.behalf-title { margin: 0 0 4px; font-size: 1rem; }
+.behalf-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.behalf-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
+.behalf-amt { font-weight: 800; }
+.behalf-item .btn { margin-left: auto; }
+.behalf-form { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.behalf-form select { min-width: 8em; }
+.behalf-form label { display: inline-flex; align-items: center; gap: .3rem; margin: 0; font-weight: 600; white-space: nowrap; }
+.behalf-form label input { width: auto; margin: 0; }
+.behalf-form .inline-form { align-items: center; }
+.behalf-amount { width: 8em; }
+.behalf-form input[type=text] { flex: 1 1 14em; min-width: 0; }
 .cost-adj { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 6px; }
 .cost-adj .adj-minus span:last-child { color: #2e7d4f; font-weight: 700; }
 .cost-adj .adj-plus span:last-child { color: #b5541c; font-weight: 700; }
@@ -812,3 +812,15 @@ body.is-offline #applyCard { pointer-events: none; opacity: .6; }
 .ph-amount { width: 10em; }
 .beds .ph-edit { list-style: none; background: var(--bg); border-radius: 8px; padding: 6px; }
 .beds .ph-edit .assign-row { flex-wrap: wrap; }
+
+/* 校內／校外（17.7.2） */
+.campus-tag { display: inline-block; margin-right: .3rem; padding: 0 .4rem; border-radius: 5px; font-size: .75rem; font-weight: 800;
+  line-height: 1.5; vertical-align: baseline; border: 1px solid transparent; }
+.campus-tag.is-in { background: #e3f1e6; color: #1f6b3a; border-color: #b9dcc2; }
+.campus-tag.is-out { background: #ece6fb; color: #4b3a8a; border-color: #cfc3f0; }
+.t-meet { color: var(--ink, #3b2a20); }
+.campus-field { border: 0; padding: 0; margin: 0; min-width: 0; grid-column: 1 / -1; order: -1; }
+.campus-field legend { padding: 0; font-size: .85rem; margin-bottom: 4px; }
+.campus-opts { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.campus-opt { display: inline-flex; align-items: center; gap: .3rem; font-weight: 600; white-space: nowrap; }
+.campus-opt input { width: auto; margin: 0; }

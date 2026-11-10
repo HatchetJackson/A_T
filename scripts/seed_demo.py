@@ -208,7 +208,10 @@ def main():
                         break
         first = need_of[PRESIDENT][0]
         ok(cs[PRESIDENT].put("/api/transport/my-car/meet", json={**first, "time": "07:30", "place": "學校大門口（示範）",
-                                                                  "map_url": ""}), "集合")
+                                                                  "map_url": "", "campus": "out"}), "集合")
+        first_tm = need_of["張家豪"][0]  # 交通負責人的車：在校內集合（示範校內／校外的差別）
+        ok(cs["張家豪"].put("/api/transport/my-car/meet", json={**first_tm, "time": "07:20", "place": "宿舍區停車場（示範）",
+                                                               "map_url": "", "campus": "in"}), "集合")
         ok(cs[PRESIDENT].post("/api/transport/my-car/meet/notify", json=first), "集合通知")
         ok(cs["吳品妍"].post("/api/transport/driver-apply", json={"seats": 2, "note": "第一天可以幫忙載人"}), "開車申請")
 

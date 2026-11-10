@@ -141,12 +141,12 @@ function sponsorLines(r) {
 
 /* ---- 代付住宿費（17.7）：住宿負責人、管理員可以設定；社長、副社長可以查看 ---- */
 function sponsorSection(container, data) {
-    const list = el("ul", { className: "sponsor-list" });
+    const list = el("ul", { className: "behalf-list" });
     for (const sp of data.sponsors) {
         const set = sp.amount === null ? "全額" : money(sp.amount);
-        const li = el("li", { className: "sponsor-item" }, [
-            el("span", { className: "sponsor-who" }, [el("strong", { text: sp.sponsor }), " 幫 ", el("strong", { text: sp.beneficiary }), " 付"]),
-            el("span", { className: "sponsor-amt", text: set + (sp.amount === null ? "（目前 " + money(sp.effective) + "）" : "") }),
+        const li = el("li", { className: "behalf-item" }, [
+            el("span", { className: "behalf-who" }, [el("strong", { text: sp.sponsor }), " 幫 ", el("strong", { text: sp.beneficiary }), " 付"]),
+            el("span", { className: "behalf-amt", text: set + (sp.amount === null ? "（目前 " + money(sp.effective) + "）" : "") }),
             sp.note ? el("span", { className: "muted small", text: sp.note }) : null,
             sp.capped ? el("span", { className: "tag-warn", text: "對方房費只有 " + money(sp.effective) + "，只抵這麼多" }) : null
         ]);
@@ -164,8 +164,8 @@ function sponsorSection(container, data) {
         }
         list.append(li);
     }
-    const section = el("section", { className: "sponsor-box" }, [
-        el("h3", { className: "sponsor-title" }, ["代付住宿費 ", el("span", { className: "en-inline", text: "Paid on behalf" })]),
+    const section = el("section", { className: "behalf-box" }, [
+        el("h3", { className: "behalf-title" }, ["代付住宿費 ", el("span", { className: "en-inline", text: "Paid on behalf" })]),
         el("p", { className: "small muted", text: "例如社長幫接送駕駛付住宿費。代付人的應付會增加、被代付的人會減少，兩人都會收到通知；總額不變。" }),
         data.sponsors.length ? list : el("p", { className: "muted small", text: "目前沒有代付設定。" })
     ]);
@@ -181,12 +181,12 @@ function sponsorForm(container, data) {
     const full = el("input", { type: "radio", name: "sponsorMode", value: "full", checked: true });
     const part = el("input", { type: "radio", name: "sponsorMode", value: "part" });
     const amount = el("input", { type: "number", min: "1", max: "200000", step: "1", inputMode: "numeric",
-        placeholder: "金額", disabled: true, className: "sponsor-amount", "aria-label": "代付金額" });
+        placeholder: "金額", disabled: true, className: "behalf-amount", "aria-label": "代付金額" });
     full.addEventListener("change", () => { amount.disabled = true; });
     part.addEventListener("change", () => { amount.disabled = false; amount.focus(); });
     const note = el("input", { type: "text", maxLength: 40, placeholder: "備註（選填），例如：接送駕駛住宿", "aria-label": "備註" });
     const submit = el("button", { type: "submit", className: "btn btn-primary btn-sm", text: "新增代付" });
-    const form = el("form", { className: "sponsor-form no-print" }, [
+    const form = el("form", { className: "behalf-form no-print" }, [
         el("div", { className: "inline-form" }, [sponsor, el("span", { text: "幫" }), ben, el("span", { text: "付" })]),
         el("div", { className: "inline-form" }, [
             el("label", null, [full, " 全額（他自己的房費全部）"]),

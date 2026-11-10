@@ -108,8 +108,10 @@ def build_view(db: Session, member: Member) -> dict:
                     options.append({"kind": "drive", "car_id": car.id, "seats": car.seats})
                     continue
                 used = len(used_car.get((car.id,) + key, []))
+                # 17.7.2：選車時就看得到這台車的集合時間、地點、校內／校外，方便挑選
                 options.append({"kind": "car", "car_id": car.id, "driver": names[car.driver_id],
-                                "seats": car.seats, "used": used, "fare": tp.fare_for(s, leg)})
+                                "seats": car.seats, "used": used, "fare": tp.fare_for(s, leg),
+                                "meet": meets.get((car.id, d.id, leg)) if leg in tp.MEET_LEGS else None})
             options.append({"kind": "self"})
             bucket = by_leg.get(key, {"minibus": [], "self": [], "cars": {}})
             chosen = {m for m in riders_all if (m, d.id, leg) in
@@ -169,6 +171,7 @@ def build_view(db: Session, member: Member) -> dict:
         "my_car": {"id": my_car.id, "seats": my_car.seats} if my_car else None,
         "application": _application_of(db, member.id) if not my_car else None,
         "meet_legs": list(tp.MEET_LEGS),
+        "origin_legs": list(tp.ORIGIN_LEGS),
         "leg_demand": leg_demand(req),
         "fares": {"long": s.fare_long, "short": s.fare_short},
         "matches": _matches_by_day(db),
@@ -420,7 +423,9 @@ def set_meet(body: MeetIn, member: Member = Depends(current_member), db: Session
     if m is None:
         m = CarMeet(car_id=car.id, date_id=body.date_id, leg=body.leg)
         db.add(m)
+    # 校內／校外只對從學校出發的路段有意義；其他路段一律清空
     m.time, m.place, m.map_url = body.time, body.place, body.map_url
+    m.campus = body.campus if body.leg in tp.ORIGIN_LEGS else ""
     db.commit()
     return {"ok": True}
 
@@ -439,8 +444,9 @@ def notify_meet(body: MeetNotifyIn, member: Member = Depends(current_member), db
     if not pax:
         raise HTTPException(status_code=409, detail="這一段還沒有乘客 / No passengers yet")
     label = tp.leg_labels(sv.settings(db).origin_name)[body.leg]["zh"]
+    where = {"in": "校內 ", "out": "校外 "}.get(m.campus, "")
     text = (f"【集合】{nt.day_text(db, body.date_id)} {label}，搭 {member.name} 的車："
-            f"{m.time or '時間未定'} 在 {m.place or '地點未定'} 集合。 "
+            f"{m.time or '時間未定'} 在 {where}{m.place or '地點未定'} 集合。 "
             f"Meet at {m.place or 'TBD'} at {m.time or 'TBD'}."
             + (f"\n導航 Map：{m.map_url}" if m.map_url else ""))
     for pid in pax:
@@ -512,6 +518,7 @@ def overview(db: Session = Depends(get_db)):
         "board": arrangement_board(db, choices, req, names),
         "leg_demand": leg_demand(req),
         "meet_legs": list(tp.MEET_LEGS),
+        "origin_legs": list(tp.ORIGIN_LEGS),
         **fee_data(db, choices, names, members),
     }
 

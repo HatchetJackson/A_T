@@ -224,6 +224,14 @@ function renderDay(view, d, ctx, arranged) {
     return card;
 }
 
+/* 17.7.2：從學校出發的路段，集合在校內或校外 */
+const CAMPUS = { in: ["校內", "On campus"], out: ["校外", "Off campus"] };
+
+function campusTag(meet) {
+    const c = meet && CAMPUS[meet.campus];
+    return c ? el("span", { className: "campus-tag is-" + meet.campus, title: c[1], text: c[0] }) : null;
+}
+
 /* 集合時間與地點（駕駛設定；只有出發的路段有） */
 function meetLine(meet, isDriver) {
     if (!meet || !(meet.time || meet.place || meet.map_url)) {
@@ -232,7 +240,7 @@ function meetLine(meet, isDriver) {
     }
     return el("p", { className: "meet-line" }, [
         el("span", { className: "meet-k", text: "集合 Meet" }),
-        el("strong", { text: meet.time || "時間未定" }), " · ", el("strong", { text: meet.place || "地點未定" }),
+        el("strong", { text: meet.time || "時間未定" }), " · ", campusTag(meet), el("strong", { text: meet.place || "地點未定" }),
         mapLink(meet.map_url, "📍 導航 Map")]);
 }
 
@@ -305,9 +313,14 @@ function optionText(opt, full) {
             full ? el("span", { className: "t-meta t-full", text: "已滿 Full" }) : null]);
     }
     if (opt.kind === "car") {
+        // 17.7.2：選車時就看得到集合時間、校內／校外與地點
+        const m = opt.meet;
+        const meet = m && (m.time || m.place || m.campus)
+            ? el("span", { className: "t-meta t-meet" }, ["集合 " + (m.time || "時間未定") + " · ", campusTag(m), m.place || "地點未定"])
+            : null;
         return el("span", null, ["搭 " + opt.driver + " 的車 Ride with " + opt.driver,
             el("span", { className: "t-meta", text: money(opt.fare) + " / 趟 ride · 已搭 " + opt.used + "/" + opt.seats }),
-            full ? el("span", { className: "t-meta t-full", text: "已滿 Full" }) : null]);
+            meet, full ? el("span", { className: "t-meta t-full", text: "已滿 Full" }) : null]);
     }
     if (opt.kind === "drive") {
         return el("span", null, [zh + " " + en, el("span", { className: "t-meta", text: "可載 " + opt.seats + " 人 seats" })]);
@@ -413,14 +426,22 @@ function meetEditor(view, t) {
     const time = el("input", { type: "time", value: t.meet?.time || "", "aria-label": "集合時間 Meeting time" });
     const place = el("input", { type: "text", maxLength: 80, value: t.meet?.place || "", placeholder: "例如 校門口 e.g. School gate",
         "aria-label": "集合地點 Meeting place" });
+    // 17.7.2：從學校出發的路段可以標示集合在校內或校外
+    const fromOrigin = (view.origin_legs || []).includes(t.leg);
+    const campusName = "campus-" + t.date_id + "-" + t.leg;
+    const campusOpts = [["", "不指定"], ["in", "校內 On campus"], ["out", "校外 Off campus"]].map(([v, text]) =>
+        el("label", { className: "campus-opt" }, [el("input", { type: "radio", name: campusName, value: v,
+            checked: (t.meet?.campus || "") === v }), text]));
+    const campusValue = () => (campusOpts.map((l) => l.querySelector("input")).find((i) => i.checked)?.value) || "";
     const save = async (quiet) => {
-        const body = { date_id: t.date_id, leg: t.leg, time: time.value, place: place.value.trim(), map_url: map.value.trim() };
+        const body = { date_id: t.date_id, leg: t.leg, time: time.value, place: place.value.trim(), map_url: map.value.trim(),
+            campus: fromOrigin ? campusValue() : "" };
         if (body.place.length > 80) { showToast("地點最多 80 字"); return false; }
         if (body.map_url && !body.map_url.startsWith("https://")) { showToast("地圖連結要用 https:// 開頭的 Google 地圖分享連結"); return false; }
         try {
             await Api.put("api/transport/my-car/meet", body);
             if (!quiet) showToast("已儲存集合資訊 Saved");
-            t.meet = { time: body.time, place: body.place, map_url: body.map_url };
+            t.meet = { time: body.time, place: body.place, map_url: body.map_url, campus: body.campus };
             return true;
         } catch (error) {
             showToast(error.message);
@@ -446,6 +467,8 @@ function meetEditor(view, t) {
     });
     return el("div", { className: "meet-editor" }, [
         el("label", { className: "field" }, [el("span", { text: "集合時間 Time" }), time]),
+        fromOrigin ? el("fieldset", { className: "field campus-field" }, [
+            el("legend", { text: "校內／校外 Campus" }), el("div", { className: "campus-opts" }, campusOpts)]) : null,
         el("label", { className: "field meet-place" }, [el("span", { text: "集合地點 Place" }), place]),
         el("label", { className: "field meet-map" }, [el("span", { text: "Google 地圖連結 Map link（選填）" }), map]),
         el("div", { className: "meet-actions" }, [saveBtn, notify])
@@ -774,7 +797,7 @@ function carShape(c, showMeet) {
 
 /* 車子底下的集合資訊（17.2）：時間、地點各一行，各自用小方塊包起來 */
 function carMeet(meet) {
-    if (!meet || !(meet.time || meet.place || meet.map_url)) {
+    if (!meet || !(meet.time || meet.place || meet.map_url || meet.campus)) {
         return el("div", { className: "car-meet" }, [el("p", { className: "meet-chip is-empty", text: "尚未設定集合" })]);
     }
     const map = mapLink(meet.map_url, "📍 導航");
@@ -782,7 +805,7 @@ function carMeet(meet) {
         el("p", { className: "meet-chip is-time" }, [el("span", { className: "meet-chip-k", text: "集合時間" }),
             el("strong", { text: meet.time || "未定" })]),
         el("p", { className: "meet-chip is-place" }, [el("span", { className: "meet-chip-k", text: "集合地點" }),
-            el("strong", { className: "meet-chip-v", text: meet.place || "未定" }), ...(map ? [map] : [])])
+            campusTag(meet), el("strong", { className: "meet-chip-v", text: meet.place || "未定" }), ...(map ? [map] : [])])
     ]);
 }
 

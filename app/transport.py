@@ -197,6 +197,7 @@ def car_debts(db: Session, choices: list[TransportChoice]) -> list[dict]:
 
 # ---- 駕駛：預設自己開車、集合資訊 ----
 MEET_LEGS = ("origin_to_lodging", "to_venue", "lodging_to_venue")  # 可以設定集合時間地點的出發路段
+ORIGIN_LEGS = ("origin_to_lodging", "to_venue")  # 從學校（出發地）出發的路段：可以標示集合在校內或校外（17.7.2）
 
 
 def set_drive(db: Session, member_id: int, date_id: int, leg: str, car_id: int) -> str | None:
@@ -235,5 +236,5 @@ def meets_of(db: Session, car_id: int | None = None) -> dict[tuple, dict]:
     q = select(CarMeet)
     if car_id is not None:
         q = q.where(CarMeet.car_id == car_id)
-    return {(m.car_id, m.date_id, m.leg): {"time": m.time, "place": m.place, "map_url": m.map_url}
+    return {(m.car_id, m.date_id, m.leg): {"time": m.time, "place": m.place, "map_url": m.map_url, "campus": m.campus}
             for m in db.scalars(q)}

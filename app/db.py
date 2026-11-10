@@ -232,6 +232,7 @@ class CarMeet(Base):
     time: Mapped[str] = mapped_column(String(5), default="")     # HH:MM
     place: Mapped[str] = mapped_column(String(80), default="")
     map_url: Mapped[str] = mapped_column(String(300), default="")  # 集合地點的 Google 地圖連結
+    campus: Mapped[str] = mapped_column(String(3), default="")  # 17.7.2：從學校出發的路段，集合在校內 in／校外 out（空白＝未指定）
 
 
 class MatchInfo(Base):
@@ -400,7 +401,7 @@ _ADDED_COLUMNS = {
         "messages_cleaned_on": "DATE",
         "lodging_payer_id": "INTEGER",
     },
-    "car_meets": {"map_url": "VARCHAR(300) NOT NULL DEFAULT ''"},
+    "car_meets": {"map_url": "VARCHAR(300) NOT NULL DEFAULT ''", "campus": "VARCHAR(3) NOT NULL DEFAULT ''"},
     "messages": {
         "sender_role": "VARCHAR(20) NOT NULL DEFAULT ''",
         "as_role": "VARCHAR(30) NOT NULL DEFAULT ''",
