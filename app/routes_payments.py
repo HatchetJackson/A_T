@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 from . import notify as nt
 from . import services as sv
-from .db import LodgingSponsor, Member, get_db, uses_lodging
-from .schemas import PaidUpdate, SponsorIn
+from .db import LodgingCharge, LodgingKept, LodgingSponsor, Member, get_db, uses_lodging
+from .schemas import AmountIn, PaidUpdate, SponsorIn
 from .security import current_lodging_fee_viewer, current_lodging_manager
 
 router = APIRouter(prefix="/api/payments")
@@ -21,6 +21,7 @@ def list_payments(who: dict = Depends(current_lodging_fee_viewer), db: Session =
     can_edit = "lodging" in who["perms"]
     return {"can_edit": can_edit, "rows": rows,
             "sponsors": sv.sponsor_list(db),
+            "kept": kept_list(db),
             # 設定代付時可選的人（會使用住宿功能的成員）
             "members": [{"id": r["member_id"], "name": r["name"]} for r in rows] if can_edit else [],
             "grand_total": sum(r["total"] for r in others),
@@ -79,6 +80,60 @@ def remove_sponsor(sponsor_entry_id: int, who: dict = Depends(current_lodging_ma
     if sponsor and ben:
         _notify_pair(db, who, sp, sponsor, ben, removed=True)
     db.delete(sp)
+    db.commit()
+    return {"ok": True}
+
+
+# ---- 保留的住宿費（18.1）：刪除比賽日時旅館不退費的那幾晚 ----
+def kept_list(db: Session) -> list[dict]:
+    names = dict(db.execute(select(Member.id, Member.name)).all())
+    out = []
+    for k in db.scalars(select(LodgingKept).order_by(LodgingKept.day, LodgingKept.id)):
+        charges = [{"id": c.id, "name": names.get(c.member_id, "?"), "room": c.room, "amount": c.amount}
+                   for c in db.scalars(select(LodgingCharge).where(LodgingCharge.kept_id == k.id).order_by(LodgingCharge.id))]
+        out.append({"id": k.id, "day": k.day, "label": k.label, "hotel_amount": k.hotel_amount, "charges": charges,
+                    "charged_total": sum(c["amount"] for c in charges)})
+    return out
+
+
+@router.put("/kept/{kept_id}")
+def update_kept_hotel(kept_id: int, body: AmountIn, who: dict = Depends(current_lodging_manager), db: Session = Depends(get_db)):
+    """旅館實際收的金額（例如事後部分退費）：會影響住宿費總額與代墊人實付。"""
+    k = db.get(LodgingKept, kept_id)
+    if k is None:
+        raise HTTPException(status_code=404, detail="找不到這筆保留的住宿費")
+    k.hotel_amount = body.amount
+    db.commit()
+    return {"ok": True}
+
+
+@router.put("/kept-charges/{charge_id}")
+def update_kept_charge(charge_id: int, body: AmountIn, who: dict = Depends(current_lodging_manager), db: Session = Depends(get_db)):
+    c = db.get(LodgingCharge, charge_id)
+    if c is None:
+        raise HTTPException(status_code=404, detail="找不到這筆金額")
+    if c.amount != body.amount:
+        k = db.get(LodgingKept, c.kept_id)
+        sender, role, sid = _who_label(who)
+        nt.send(db, c.member_id, f"【住宿費】{k.label if k else '保留的住宿費'}：你的金額由 {c.amount} 元改為 {body.amount} 元。",
+                sender, "system", sid, sender_role=role, category="lodging")
+        c.amount = body.amount
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/kept/{kept_id}")
+def delete_kept(kept_id: int, who: dict = Depends(current_lodging_manager), db: Session = Depends(get_db)):
+    """整筆取消（例如旅館最後全額退費）：大家不用再付這晚的錢，住宿費總額也扣掉。"""
+    k = db.get(LodgingKept, kept_id)
+    if k is None:
+        raise HTTPException(status_code=404, detail="找不到這筆保留的住宿費")
+    sender, role, sid = _who_label(who)
+    for c in db.scalars(select(LodgingCharge).where(LodgingCharge.kept_id == k.id)):
+        nt.send(db, c.member_id, f"【住宿費】{k.label}：這筆保留的住宿費已取消，不用再付。",
+                sender, "system", sid, sender_role=role, category="lodging")
+        db.delete(c)
+    db.delete(k)
     db.commit()
     return {"ok": True}
 

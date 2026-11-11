@@ -111,7 +111,8 @@ async function openAttendance(required, auto) {
         await loadBoard();
         return;
     }
-    attendRequired = required || !data.submitted;
+    // 名單鎖定時不能修改，就不能強制填寫（18.1 修正：鎖定後新增日期，成員會被卡在出席視窗）
+    attendRequired = (required || !data.submitted) && data.phase !== "locked";
     skipBtn.hidden = attendRequired;
     attendHint.replaceChildren(data.phase === "locked"
         ? bi("名單已鎖定，無法修改出席；如需調整請聯絡負責人。", "The list is locked. Please contact the organizer to make changes.")

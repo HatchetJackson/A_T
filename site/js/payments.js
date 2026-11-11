@@ -126,7 +126,7 @@ function renderPayments(container, data) {
     filter.querySelector("input").addEventListener("change", draw);
     draw();
     container.replaceChildren(printHead, el("div", { className: "pay-tools no-print" }, [filter, pdfBtn]),
-        summary, payerBox, el("div", { className: "table-wrap" }, [table]), sponsorSection(container, data));
+        summary, payerBox, el("div", { className: "table-wrap" }, [table]), keptSection(container, data), sponsorSection(container, data));
 }
 
 /* 付款表格中「代付」的說明行：誰幫我付、我幫誰付 */
@@ -232,4 +232,56 @@ function printSection(container) {
     };
     window.addEventListener("afterprint", cleanup);
     window.print();
+}
+
+/* ---- 保留的住宿費（18.1）：刪除比賽日時旅館不退費的那幾晚 ---- */
+function keptSection(container, data) {
+    if (!data.kept || !data.kept.length) return el("span", { hidden: true });
+    const box = el("section", { className: "kept-box" }, [
+        el("h3", { className: "behalf-title" }, ["保留的住宿費 ", el("span", { className: "en-inline", text: "Kept after cancellation" })]),
+        el("p", { className: "small muted", text: "刪除比賽日時選擇「保留住宿費」的晚上：房間已取消，但旅館不退費，所以照原本的分攤收。旅館如果事後部分退費，可以修改旅館收取的金額或每個人的金額；全額退費就整筆取消。" })
+    ]);
+    for (const k of data.kept) {
+        const card = el("div", { className: "kept-card" }, [el("p", { className: "kept-head" }, [el("strong", { text: k.label })])]);
+        if (data.can_edit) {
+            const hotel = el("input", { type: "number", min: "0", max: "200000", step: "1", value: String(k.hotel_amount), className: "kept-amount",
+                "aria-label": "旅館收取的金額" });
+            const save = el("button", { type: "button", className: "btn btn-ghost btn-sm no-print", text: "儲存" });
+            save.addEventListener("click", () => keptSave(container, "api/payments/kept/" + k.id, hotel.value));
+            const del = el("button", { type: "button", className: "btn btn-danger btn-sm no-print", text: "整筆取消" });
+            del.addEventListener("click", async () => {
+                if (!confirm("整筆取消「" + k.label + "」？大家都不用再付這晚的錢，相關的人會收到通知。")) return;
+                try { await Api.del("api/payments/kept/" + k.id); showToast("已取消"); } catch (error) { showToast(error.message); }
+                await loadPayments(container);
+            });
+            card.append(el("div", { className: "inline-form" }, [el("span", { className: "small", text: "旅館收取" }), hotel, save, del]));
+        } else {
+            card.append(el("p", { className: "small", text: "旅館收取 " + money(k.hotel_amount) }));
+        }
+        const ul = el("ul", { className: "kept-list" });
+        for (const c of k.charges) {
+            const row = el("li", null, [el("span", { text: c.name + (c.room ? "（" + c.room + "）" : "") })]);
+            if (data.can_edit) {
+                const amt = el("input", { type: "number", min: "0", max: "200000", step: "1", value: String(c.amount), className: "kept-amount",
+                    "aria-label": c.name + " 的金額" });
+                const save = el("button", { type: "button", className: "btn btn-ghost btn-sm no-print", text: "儲存" });
+                save.addEventListener("click", () => keptSave(container, "api/payments/kept-charges/" + c.id, amt.value));
+                row.append(el("span", { className: "inline-form" }, [amt, save]));
+            } else {
+                row.append(el("span", { text: money(c.amount) }));
+            }
+            ul.append(row);
+        }
+        card.append(ul, el("p", { className: "small muted", text: "向成員收取合計 " + money(k.charged_total)
+            + (k.hotel_amount > k.charged_total ? "；差額 " + money(k.hotel_amount - k.charged_total) + " 由代墊人吸收（例如空床）" : "") }));
+        box.append(card);
+    }
+    return box;
+}
+
+async function keptSave(container, url, raw) {
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < 0 || n > 200000) { showToast("金額請輸入 0～200000 的整數"); return; }
+    try { await Api.put(url, { amount: n }); showToast("已更新"); } catch (error) { showToast(error.message); }
+    await loadPayments(container);
 }

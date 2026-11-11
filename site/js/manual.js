@@ -134,6 +134,10 @@ const GUIDES = {
                 ["收到錢後按「標記已付」；標記後若金額變動（例如有人換房）會出現「金額已變動」，確認後按「以新金額標記」。", "Mark paid; re-mark when the amount changes."],
                 ["代墊人那一列不依房間計算：代墊人實付 = 住宿費總額（所有房間的房價，含空房）− 已從其他人收到的錢。", "The payer’s amount is hotel total minus what has been collected."],
                 ["可勾「只顯示需付款的人」；「下載 PDF」會開啟列印視窗，選「另存為 PDF」。", "Filter people who owe; Download PDF opens print."]] },
+            { icon: "🧾", name: ["保留的住宿費（取消不退）", "Kept after cancellation"], where: ["側邊欄 → 住宿費 → 「保留的住宿費」", "Lodging fees → Kept"], steps: [
+                ["管理員刪除比賽日時若勾了「保留住宿費」，取消的那幾晚會照原本的分攤收，金額仍算進住宿費總額。", "When a match day is deleted with fees kept, those nights are still charged."],
+                ["旅館事後部分退費：修改「旅館收取」的金額，或每個人的金額後按「儲存」（被改金額的人會收到通知）。", "Partial refund: edit the hotel amount or each person’s amount."],
+                ["旅館全額退費：按「整筆取消」，大家都不用再付這晚的錢。", "Full refund: cancel the whole entry."]] },
             { icon: "🤝", name: ["代付住宿費", "Paid on behalf"], where: ["側邊欄 → 住宿費 → 最下方「代付住宿費」", "Lodging fees → Paid on behalf"], steps: [
                 ["選「代付人」幫「誰」付，再選「全額」或「指定金額」，可加備註（例如：接送駕駛住宿），按「新增代付」。", "Choose who pays for whom, full or a fixed amount, then add."],
                 ["被代付的人應付會減少、代付人會增加，兩人都會收到通知；所有人的應付加起來不變。", "One person’s amount goes down, the other’s up; both are notified; the total is unchanged."],
@@ -164,6 +168,11 @@ const GUIDES = {
                 ["之後如果駕駛改成不開車，或車輛的日期、路段有變動，交通負責人、社長、副社長（與受影響的乘客）都會收到通知。", "Later driver or leg changes notify managers, officers and affected passengers."]] },
             { icon: "💵", name: ["交通費", "Fees"], where: ["交通管理 → 💵 交通費", "Transport admin → Fees"], steps: [
                 ["小巴費可以標記付款、下載 PDF；汽車費列出每位駕駛可收多少（點開看明細，不追蹤付款）。", "Mark minibus payments; see what each driver collects."]] },
+            { icon: "🧾", name: ["其他費用（停車費、過路費、取消費）", "Other costs"], where: ["交通管理 → 💵 交通費 → 其他費用", "Transport admin → Fees → Other costs"], steps: [
+                ["填名稱、金額、日期（選填）與「先墊錢的人」。", "Enter a title, amount, optional date and who paid first."],
+                ["選「由指定的人平均分攤」並勾選分攤的人：每個人都會收到通知，付給先墊錢的人；之後可以逐一標記已付。", "Split among chosen members, who are notified and pay the person who paid first."],
+                ["選「社費負擔」：不向成員收，例如駕駛幫忙載人時的停車費；社費撥還給他之後按「標記已撥款」。", "Or let the club fund pay, e.g. a volunteer driver’s parking."]],
+              tips: [["刪除比賽日時填的「小巴取消費」，也會自動變成這裡的一筆，由原本登記搭小巴的人分攤。", "A minibus cancellation fee from deleting a match day appears here too."]] },
             { icon: "📣", name: ["群發給所有駕駛", "Message all drivers"], where: ["側邊欄 → 通知 → 發送訊息", "Messages → Send"], steps: [
                 ["收件人選「所有駕駛」，同一則訊息會發給目前所有駕駛（包含之後才加入的駕駛也看得到）。", "Choose “All drivers” to send one message to every driver."]] }
         ]

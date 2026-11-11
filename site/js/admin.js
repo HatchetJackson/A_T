@@ -111,11 +111,8 @@ function renderDates() {
     list.replaceChildren();
     for (const d of state.dates) {
         list.append(el("li", null, [formatDay(d.day) + (d.lodging ? "・住" : ""),
-            el("button", { type: "button", className: "chip-x", title: "刪除", text: "×",
-                onclick: () => {
-                    if (confirm("刪除 " + formatDay(d.day) + "？這天的出席與房間資料會一併刪除。"))
-                        act(() => Api.del("api/admin/dates/" + d.id), "已刪除日期");
-                } })]));
+            el("button", { type: "button", className: "chip-x", title: "刪除", text: "×", "aria-label": "刪除 " + formatDay(d.day),
+                onclick: () => openDateDelete(d) })]));
     }
 }
 
@@ -125,9 +122,120 @@ document.getElementById("dateForm").addEventListener("submit", (event) => {
     const end = document.getElementById("dateEnd").value || start;
     if (!start) { showToast("請選擇開始日期"); return; }
     if (end < start) { showToast("結束日期不可早於開始日期"); return; }
-    act(() => Api.post("api/admin/dates", { start, end }), "已新增日期").then((r) => {
-        if (r) { document.getElementById("dateStart").value = ""; document.getElementById("dateEnd").value = ""; }
+    // 18.1：新增比賽日會重新開放住宿與交通，先讓管理員確認
+    const span = start === end ? formatDay(start) : formatDay(start) + "～" + formatDay(end);
+    if (!confirm("新增比賽日 " + span + "？\n\n新增後：\n・所有人都要重新確認出席\n・住宿若是「鎖定名單」會改回「開放選房」\n"
+        + "・交通若是「安排完畢」會重新開放選擇\n・已分好的房間與已排好的車都會保留\n・所有人會收到賽程變更公告")) return;
+    act(() => Api.post("api/admin/dates", { start, end }), "").then((r) => {
+        if (!r) return;
+        document.getElementById("dateStart").value = ""; document.getElementById("dateEnd").value = "";
+        const notes = [r.reopened_lodging ? "住宿已改回開放選房" : "", r.reopened_transport ? "交通已重新開放" : ""].filter(Boolean);
+        showToast("已新增 " + r.added + " 天" + (notes.length ? "；" + notes.join("、") : "") + "；已公告所有人");
     });
+});
+
+/* ---------- 刪除比賽日：先看影響再決定（18.1） ---------- */
+const dateDialog = document.getElementById("dateDeleteDialog");
+let dateDeleteTarget = null;
+
+async function openDateDelete(d) {
+    dateDeleteTarget = { date: d, keep: false, busFee: 0 };
+    document.getElementById("dateDeleteTitle").textContent = "刪除 " + formatDay(d.day) + "？";
+    document.getElementById("dateDeleteBody").replaceChildren(el("p", { className: "muted", text: "正在計算影響…" }));
+    dateDialog.showModal();
+    await renderDateImpact();
+}
+
+async function renderDateImpact() {
+    const t = dateDeleteTarget;
+    const body = document.getElementById("dateDeleteBody");
+    let r;
+    try {
+        r = await Api.get("api/admin/dates/" + t.date.id + "/impact?keep_lodging=" + (t.keep ? "true" : "false"));
+    } catch (error) {
+        body.replaceChildren(el("p", { className: "notice", text: error.message }));
+        return;
+    }
+    const sec = (title, kids) => el("section", { className: "impact-sec" }, [el("h3", { text: title }), ...kids]);
+    const li = (text) => el("li", { text });
+    const parts = [];
+
+    // 住宿
+    const lodging = [];
+    if (r.nights.length) {
+        lodging.push(el("p", null, [el("strong", { text: r.nights.map((n) => formatDay(n) + " 晚").join("、") }),
+            " 不再需要住宿：" + r.rooms + " 間房、" + r.assignments + " 人已分房" + (r.placeholders ? "、" + r.placeholders + " 個假人" : "") + "會被刪除。"]));
+        const keep = el("input", { type: "checkbox", checked: t.keep });
+        keep.addEventListener("change", () => { t.keep = keep.checked; renderDateImpact(); });
+        lodging.push(el("label", { className: "toggle impact-keep" }, [keep,
+            el("span", null, [el("strong", { text: "保留住宿費（旅館不退費）" }),
+                el("span", { className: "small muted", text: "勾選後，取消的那幾晚照原本的分攤收，金額也仍算進住宿費總額；之後可在「住宿費」頁調整或整筆取消。" })])]));
+        lodging.push(el("p", { className: "small" }, ["住宿費總額：" + money(r.hotel_before) + " → ", el("strong", { text: money(r.hotel_after) })]));
+        if (r.dues.length) {
+            const tb = el("tbody");
+            for (const x of r.dues) tb.append(el("tr", null, [el("td", { text: x.name }), el("td", { className: "num", text: money(x.before) }),
+                el("td", { className: "num", text: money(x.after) }), el("td", { text: x.paid ? "已付 " + money(x.paid_amount) + "，需退差額" : "" })]));
+            lodging.push(el("div", { className: "table-wrap" }, [el("table", { className: "data-table" }, [
+                el("thead", null, [el("tr", null, ["名字", "原本", "之後", "付款"].map((h) => el("th", { text: h })))]), tb])]));
+        } else {
+            lodging.push(el("p", { className: "small muted", text: "沒有人的應付金額會改變。" }));
+        }
+    } else {
+        lodging.push(el("p", { className: "small muted", text: "不影響任何住宿的晚上。" }));
+    }
+    parts.push(sec("🏨 住宿", lodging));
+
+    // 交通
+    const trans = [el("p", { className: "small", text: "會刪除 " + r.transport_removed + " 筆交通選擇（含這天所有人的選擇）。" })];
+    if (r.car_legs_removed.length) {
+        trans.push(el("p", { className: "small", text: "因此不再有人需要、會從車上移除的路段（駕駛會收到通知）：" }),
+            el("ul", { className: "impact-list" }, r.car_legs_removed.map((x) => li(x.driver + "：" + formatDay(x.day) + " " + x.leg))));
+    }
+    if (r.new_undecided.length) {
+        trans.push(el("p", { className: "small", text: "需要新的交通、會被通知重新選擇的人（" + r.new_undecided.length + " 段）：" }),
+            el("ul", { className: "impact-list" }, r.new_undecided.map((x) => li(x.name + "：" + formatDay(x.day) + " " + x.leg))));
+        if (r.transport_locked) trans.push(el("p", { className: "notice small", text: "交通目前是「安排完畢」，刪除後會自動取消，讓這些人可以選擇。" }));
+    }
+    parts.push(sec("🚗 交通", trans));
+
+    // 小巴
+    if (r.bus) {
+        const fee = el("input", { type: "number", min: "0", max: "200000", step: "1", value: String(t.busFee || 0), className: "impact-fee",
+            "aria-label": "小巴取消費" });
+        const per = el("span", { className: "small muted" });
+        const upd = () => {
+            const n = Number(fee.value) || 0;
+            t.busFee = n;
+            per.textContent = n > 0 && r.bus.riders.length ? "每人約 " + money(Math.round(n / r.bus.riders.length)) : "";
+        };
+        fee.addEventListener("input", upd);
+        upd();
+        parts.push(sec("🚌 小巴", [
+            el("p", { className: "small", text: "這天的小巴（" + money(r.bus.price) + "）與所有搭乘登記會刪除。登記搭乘：" +
+                (r.bus.riders.length ? r.bus.riders.join("、") : "沒有人") }),
+            el("label", { className: "field" }, [el("span", { text: "小巴取消費（沒有就填 0）：由上面登記搭乘的人平均分攤，付給小巴費代墊人" }),
+                el("div", { className: "inline-form" }, [fee, per])])]));
+    }
+
+    parts.push(sec("其他", [el("ul", { className: "impact-list" }, [
+        li("這天有 " + r.attending + " 人登記出席，出席資料會刪除" + (r.has_match_info ? "；這天的比賽資訊也會刪除" : "")),
+        li("所有人會收到賽程變更公告；住宿、交通負責人會收到摘要"),
+        li("受影響的出席、房間、交通都會寫入變更紀錄")])]));
+    body.replaceChildren(...parts);
+}
+
+document.getElementById("dateDeleteCancel").addEventListener("click", () => dateDialog.close());
+document.getElementById("dateDeleteConfirm").addEventListener("click", async () => {
+    const t = dateDeleteTarget;
+    if (!t) return;
+    const btn = document.getElementById("dateDeleteConfirm");
+    btn.disabled = true;
+    const r = await act(() => Api.post("api/admin/dates/" + t.date.id + "/delete", { keep_lodging: t.keep, bus_fee: t.busFee || 0 }), "");
+    btn.disabled = false;
+    if (!r) return;
+    dateDialog.close();
+    showToast("已刪除 " + formatDay(r.day) + (r.kept_total ? "；保留住宿費 " + money(r.kept_total) : "")
+        + (r.transport_unlocked ? "；交通已重新開放" : "") + "；已通知所有人");
 });
 
 /* ---------- 成員 ---------- */

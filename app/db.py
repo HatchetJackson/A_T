@@ -213,6 +213,53 @@ class LodgingSponsor(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class LodgingKept(Base):
+    """保留的住宿費（18.1）：刪除比賽日時，取消的那幾晚旅館不退費，選擇「保留住宿費」。
+    每一晚一筆：hotel_amount 是那晚被取消的房間總價（仍算進住宿費總額，代墊人照付），
+    每個人原本的分攤存在 LodgingCharge，照原本金額收。"""
+    __tablename__ = "lodging_kept"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    day: Mapped[str] = mapped_column(String(10))          # 那一晚的日期（YYYY-MM-DD）
+    label: Mapped[str] = mapped_column(String(80))
+    hotel_amount: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LodgingCharge(Base):
+    """保留的住宿費中，每個人要付的金額（可由住宿負責人調整）。"""
+    __tablename__ = "lodging_charges"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kept_id: Mapped[int] = mapped_column(Integer, index=True)
+    member_id: Mapped[int] = mapped_column(Integer, index=True)
+    room: Mapped[str] = mapped_column(String(60), default="")
+    amount: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class TransportExtra(Base):
+    """交通其他費用（18.1）：停車費、過路費、小巴取消費等。
+    club=True 由社費負擔（不向成員收）；否則由 shares 的成員分攤，付給 paid_by（先墊錢的人）。"""
+    __tablename__ = "transport_extras"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(40))
+    day: Mapped[str] = mapped_column(String(10), default="")
+    amount: Mapped[int] = mapped_column(Integer, default=0)
+    paid_by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    club: Mapped[bool] = mapped_column(Boolean, default=False)
+    club_settled: Mapped[bool] = mapped_column(Boolean, default=False)  # 社費已撥款給先墊錢的人
+    created_by: Mapped[str] = mapped_column(String(60), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TransportExtraShare(Base):
+    __tablename__ = "transport_extra_shares"
+    __table_args__ = (UniqueConstraint("extra_id", "member_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    extra_id: Mapped[int] = mapped_column(Integer, index=True)
+    member_id: Mapped[int] = mapped_column(Integer, index=True)
+    amount: Mapped[int] = mapped_column(Integer, default=0)
+    paid: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class CarLeg(Base):
     """這台車在哪天的哪一段可以搭。"""
     __tablename__ = "car_legs"

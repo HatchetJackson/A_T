@@ -824,3 +824,35 @@ body.is-offline #applyCard { pointer-events: none; opacity: .6; }
 .campus-opts { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .campus-opt { display: inline-flex; align-items: center; gap: .3rem; font-weight: 600; white-space: nowrap; }
 .campus-opt input { width: auto; margin: 0; }
+
+/* 刪除比賽日的影響預覽（18.1） */
+.modal-wide { width: min(680px, calc(100vw - 32px)); }
+#dateDeleteBody { display: grid; gap: 12px; max-height: 62dvh; overflow: auto; }
+.impact-sec { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
+.impact-sec h3 { margin: 0; font-size: .95rem; }
+.impact-sec p { margin: 0; }
+.impact-list { margin: 0; padding-left: 1.2em; font-size: .85rem; display: grid; gap: 2px; }
+.impact-keep { align-items: flex-start; }
+.impact-keep > span { display: grid; gap: 2px; }
+.impact-fee { width: 9em; }
+
+/* 保留的住宿費（18.1） */
+.kept-box { margin-top: 18px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: #f7f4ff; display: grid; gap: 10px; }
+.kept-card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 6px; }
+.kept-head { margin: 0; }
+.kept-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.kept-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; font-size: .88rem; }
+.kept-amount { width: 7.5em; }
+
+/* 交通其他費用（18.1） */
+.extra-card { display: grid; gap: 6px; }
+.extra-card .cost-list li { align-items: center; }
+.extra-actions { display: flex; justify-content: flex-end; }
+.extra-form { display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.extra-form-title { margin: 0; font-size: .95rem; }
+.extra-form input[type=text] { flex: 1 1 14em; min-width: 0; }
+.extra-amount { width: 8em; }
+.extra-picks { display: flex; flex-wrap: wrap; gap: 6px 14px; max-height: 12rem; overflow: auto; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
+.extra-pick { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; font-size: .88rem; }
+.extra-pick input { width: auto; margin: 0; }
+.extra-pickwrap[hidden] { display: none; }

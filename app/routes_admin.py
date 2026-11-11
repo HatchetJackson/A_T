@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 
 from . import services as sv
 from . import history as hs
+from . import schedule
 from . import transport as tp
 from .db import (uses_lodging, PushSubscription, Assignment, Attendance, Car, CarLeg, CarMeet, CompetitionDate, MatchInfo, Member,
-                 LodgingSponsor, MinibusDay, MinibusLeg, Room, RoomPlaceholder, RoomType, TransportChoice, DriverApplication, get_db)
-from .schemas import (DateRangeCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
+                 LodgingCharge, LodgingSponsor, MinibusDay, TransportExtra, TransportExtraShare, MinibusLeg, Room, RoomPlaceholder, RoomType, TransportChoice, DriverApplication, get_db)
+from .schemas import (DateDeleteIn, DateRangeCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
                       RoomTypeCreate, RoomTypePrice, SettingsUpdate, PositionsUpdate,
                       AssignMember, PlaceholderIn, PlaceholderUpdate, ReserveRoom, RoleUpdate)
 from .security import current_admin, current_lodging_manager, generate_code, hash_code
@@ -81,31 +82,38 @@ def add_dates(body: DateRangeCreate, db: Session = Depends(get_db)):
     db.execute(update(Member).values(submitted=False))
     db.flush()
     tp.prune(db)
+    # 18.1：住宿鎖定 → 開放選房、交通安排完畢 → 取消；公告所有人並通知負責人
+    reopened = schedule.after_add(db, body.start, body.end)
     db.commit()
-    return {"added": added}
+    return {"added": added, **reopened}
+
+
+@router.get("/dates/{date_id}/impact")
+def date_impact(date_id: int, keep_lodging: bool = False, db: Session = Depends(get_db)):
+    """刪除前的影響預覽（18.1）：在交易裡實際刪一次再復原，不會改到資料，也不會發通知。"""
+    if db.get(CompetitionDate, date_id) is None:
+        raise HTTPException(status_code=404, detail="找不到日期")
+    return schedule.preview(db, date_id, keep_lodging)
+
+
+@router.post("/dates/{date_id}/delete")
+def delete_date_with_options(date_id: int, body: DateDeleteIn, request: Request, db: Session = Depends(get_db)):
+    """刪除比賽日（18.1）：可選「保留住宿費」與「小巴取消費」，並自動處理交通、通知與變更紀錄。"""
+    if db.get(CompetitionDate, date_id) is None:
+        raise HTTPException(status_code=404, detail="找不到日期")
+    try:
+        result = schedule.perform_delete(db, date_id, body.keep_lodging, body.bus_fee, hs.actor_of(request, db))
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(e))
+    db.commit()
+    return result
 
 
 @router.delete("/dates/{date_id}")
-def delete_date(date_id: int, db: Session = Depends(get_db)):
-    if db.get(CompetitionDate, date_id) is None:
-        raise HTTPException(status_code=404, detail="找不到日期")
-    db.execute(delete(Assignment).where(Assignment.date_id == date_id))
-    db.execute(delete(RoomPlaceholder).where(RoomPlaceholder.date_id == date_id))
-    db.execute(delete(Room).where(Room.date_id == date_id))
-    db.execute(delete(TransportChoice).where(TransportChoice.date_id == date_id))
-    db.execute(delete(CarLeg).where(CarLeg.date_id == date_id))
-    db.execute(delete(CarMeet).where(CarMeet.date_id == date_id))
-    db.execute(delete(MatchInfo).where(MatchInfo.date_id == date_id))
-    db.execute(delete(MinibusLeg).where(MinibusLeg.date_id == date_id))
-    db.execute(delete(MinibusDay).where(MinibusDay.date_id == date_id))
-    db.execute(delete(Attendance).where(Attendance.date_id == date_id))
-    db.execute(delete(CompetitionDate).where(CompetitionDate.id == date_id))
-    db.flush()
-    sv.normalize_after_date_change(db)
-    db.flush()
-    tp.prune(db)
-    db.commit()
-    return {"ok": True}
+def delete_date(date_id: int, request: Request, db: Session = Depends(get_db)):
+    """舊的刪除方式（不保留住宿費、沒有取消費）；新畫面一律用 POST /dates/{id}/delete。"""
+    return delete_date_with_options(date_id, DateDeleteIn(), request, db)
 
 
 # ---- 成員 ----
@@ -170,6 +178,9 @@ def delete_member(member_id: int, db: Session = Depends(get_db)):
     db.execute(update(RoomPlaceholder).where(RoomPlaceholder.payer_id == member_id).values(payer_id=None))
     db.execute(delete(LodgingSponsor).where(or_(LodgingSponsor.sponsor_id == member_id,
                                                 LodgingSponsor.beneficiary_id == member_id)))
+    db.execute(delete(LodgingCharge).where(LodgingCharge.member_id == member_id))
+    db.execute(delete(TransportExtraShare).where(TransportExtraShare.member_id == member_id))
+    db.execute(update(TransportExtra).where(TransportExtra.paid_by_id == member_id).values(paid_by_id=None))
     settings_row = sv.settings(db)
     if settings_row.bus_payer_id == member_id:
         settings_row.bus_payer_id = None

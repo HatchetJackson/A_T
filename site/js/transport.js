@@ -189,6 +189,32 @@ function renderCosts(view, box) {
         owe.append(collapsible("明細（" + c.car_owe.length + " 位駕駛）", "Details", ul));
         box.append(owe);
     }
+    // 其他費用（18.1）：要付的與自己先墊、可以收的
+    const ex = c.extras || { owe: [], receive: [] };
+    if (ex.owe.length) {
+        const total = ex.owe.reduce((sum, e) => sum + e.amount, 0);
+        const blk = el("div", { className: "t-cost-block" }, [el("div", { className: "cost-head" }, [
+            bi("其他費用", "Other costs", "t-cost-k"), el("span", { className: "cost-total", text: money(total) })])]);
+        const ul = el("ul", { className: "cost-list" });
+        for (const e of ex.owe) {
+            ul.append(el("li", null, [el("span", { text: (e.day ? formatDay(e.day) + " " : "") + e.title + "（付給 " + (e.pay_to || "交通負責人") + "）" }),
+                el("span", { className: "pay-status" }, [el("span", { text: money(e.amount) }),
+                    e.paid ? el("span", { className: "tag-paid", text: "已付" }) : el("span", { className: "tag-due", text: "未付" })])]));
+        }
+        blk.append(ul);
+        box.append(blk);
+    }
+    if (ex.receive.length) {
+        const blk = el("div", { className: "t-cost-block" }, [el("div", { className: "cost-head" }, [bi("你先墊的費用", "Costs you paid first", "t-cost-k")])]);
+        const ul = el("ul", { className: "cost-list" });
+        for (const e of ex.receive) {
+            ul.append(el("li", null, [el("span", { text: (e.day ? formatDay(e.day) + " " : "") + e.title }),
+                el("span", { text: e.club ? (e.club_settled ? "社費已撥還 " : "社費會撥還 ") + money(e.amount)
+                    : "可收 " + money(e.due) + "（已收 " + money(e.collected) + "）" })]));
+        }
+        blk.append(ul);
+        box.append(blk);
+    }
     if (!box.children.length) box.append(el("p", { className: "muted small" }, [bi("目前沒有交通費用。", "No transport costs yet.")]));
     if (view.my_car) {
         box.append(el("p", { className: "small muted" }, [bi("你可以收到的車資在側邊欄「我的開車行程」。", "Fares you receive are on the “My driving” page.")]));
@@ -1005,6 +1031,113 @@ function renderFees(data, canEdit, reload) {
     document.getElementById("busPaySection").hidden = !data.bus_enabled && !data.bus_payments.grand_total;
     renderBusPayments(data.bus_payments, canEdit, reload);
     renderCarDebts(data.car_debts);
+    renderExtras(data, canEdit, reload);
+}
+
+/* ---------- 其他費用（18.1）：停車費、過路費、取消費；成員分攤或社費負擔 ---------- */
+function renderExtras(data, canEdit, reload) {
+    const box = document.getElementById("extraCosts");
+    if (!box) return;
+    box.replaceChildren();
+    const extras = data.extras || [];
+    if (!extras.length) box.append(el("p", { className: "muted small", text: "目前沒有其他費用。" }));
+    for (const x of extras) {
+        const head = el("div", { className: "cost-head" }, [
+            el("strong", { text: (x.day ? formatDay(x.day) + " " : "") + x.title }),
+            el("span", { className: "cost-total", text: money(x.amount) })]);
+        const meta = el("p", { className: "small muted", text: (x.club ? "社費負擔" : x.shares.length + " 人分攤")
+            + " · 先墊錢：" + (x.paid_by || "未指定") + (x.created_by ? " · 建立：" + x.created_by : "") });
+        const card = el("div", { className: "t-cost-block extra-card" }, [head, meta]);
+        if (x.club) {
+            const status = x.club_settled ? el("span", { className: "tag-paid", text: "社費已撥款" }) : el("span", { className: "tag-due", text: "社費尚未撥款" });
+            const row = el("div", { className: "pay-status" }, [status]);
+            if (canEdit) row.append(extraToggle(x.club_settled ? "取消" : "標記已撥款", !x.club_settled,
+                "api/transport/fees/extras/" + x.id + "/club-settled", reload));
+            card.append(row);
+        } else {
+            const ul = el("ul", { className: "cost-list" });
+            for (const sh of x.shares) {
+                const right = el("span", { className: "pay-status" }, [el("span", { text: money(sh.amount) }),
+                    sh.paid ? el("span", { className: "tag-paid", text: "已付" }) : el("span", { className: "tag-due", text: "未付" })]);
+                if (canEdit) right.append(extraToggle(sh.paid ? "取消" : "標記已付", !sh.paid,
+                    "api/transport/fees/extras/" + x.id + "/shares/" + sh.member_id, reload));
+                ul.append(el("li", null, [el("span", { text: sh.name }), right]));
+            }
+            card.append(collapsible("分攤明細（已收 " + money(x.collected) + "）", "", ul));
+        }
+        if (canEdit) {
+            const del = el("button", { type: "button", className: "btn btn-danger btn-sm no-print", text: "刪除這筆" });
+            del.addEventListener("click", async () => {
+                if (!confirm("刪除「" + x.title + "」？" + (x.club ? "" : "分攤的人會收到取消通知。"))) return;
+                try { await Api.del("api/transport/fees/extras/" + x.id); showToast("已刪除"); } catch (error) { showToast(error.message); }
+                await reload();
+            });
+            card.append(el("div", { className: "extra-actions" }, [del]));
+        }
+        box.append(card);
+    }
+    if (canEdit && (data.members || []).length) box.append(extraForm(data.members, reload));
+}
+
+function extraToggle(text, value, url, reload) {
+    const b = el("button", { type: "button", className: "btn btn-sm no-print " + (value ? "btn-primary" : "btn-ghost"), text });
+    b.addEventListener("click", async () => {
+        try { await Api.post(url, { paid: value }); } catch (error) { showToast(error.message); }
+        await reload();
+    });
+    return b;
+}
+
+function extraForm(members, reload) {
+    const title = el("input", { type: "text", maxLength: 40, placeholder: "名稱，例如：比賽場地停車費", required: true, "aria-label": "費用名稱" });
+    const amount = el("input", { type: "number", min: "1", max: "200000", step: "1", placeholder: "金額", required: true, className: "extra-amount", "aria-label": "金額" });
+    const day = el("input", { type: "date", "aria-label": "日期（選填）" });
+    const payer = el("select", { "aria-label": "先墊錢的人" }, [el("option", { value: "", text: "先墊錢的人（選填）" }),
+        ...members.map((m) => el("option", { value: String(m.id), text: m.name }))]);
+    const modeSplit = el("input", { type: "radio", name: "extraMode", value: "split", checked: true });
+    const modeClub = el("input", { type: "radio", name: "extraMode", value: "club" });
+    const picks = el("div", { className: "extra-picks" }, members.map((m) =>
+        el("label", { className: "extra-pick" }, [el("input", { type: "checkbox", value: String(m.id) }), m.name])));
+    const all = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "全選／全不選" });
+    all.addEventListener("click", () => {
+        const boxes = [...picks.querySelectorAll("input")];
+        const on = !boxes.every((b) => b.checked);
+        boxes.forEach((b) => { b.checked = on; });
+    });
+    const pickWrap = el("div", { className: "extra-pickwrap" }, [el("div", { className: "inline-form" }, [el("span", { className: "small", text: "分攤的人：" }), all]), picks]);
+    const sync = () => { pickWrap.hidden = modeClub.checked; };
+    modeSplit.addEventListener("change", sync);
+    modeClub.addEventListener("change", sync);
+    const submit = el("button", { type: "submit", className: "btn btn-primary btn-sm", text: "新增費用" });
+    const form = el("form", { className: "extra-form no-print" }, [
+        el("h3", { className: "extra-form-title", text: "新增其他費用" }),
+        el("div", { className: "inline-form" }, [title, amount, day]),
+        el("div", { className: "inline-form" }, [payer]),
+        el("div", { className: "inline-form" }, [
+            el("label", { className: "campus-opt" }, [modeSplit, "由指定的人平均分攤"]),
+            el("label", { className: "campus-opt" }, [modeClub, "社費負擔（例如駕駛幫忙載人時的停車費）"])]),
+        pickWrap, submit]);
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const n = Number(amount.value);
+        const body = { title: title.value.trim(), amount: n, day: day.value || null,
+            paid_by_id: Number(payer.value) || null, club: modeClub.checked,
+            member_ids: modeClub.checked ? [] : [...picks.querySelectorAll("input:checked")].map((b) => Number(b.value)) };
+        if (!body.title) { showToast("請填寫費用名稱"); return; }
+        if (!Number.isInteger(n) || n < 1 || n > 200000) { showToast("金額請輸入 1～200000 的整數"); return; }
+        if (body.club && !body.paid_by_id) { showToast("社費負擔時請選擇先墊錢的人"); return; }
+        if (!body.club && !body.member_ids.length) { showToast("請選擇分攤的人"); return; }
+        submit.disabled = true;
+        try {
+            await Api.post("api/transport/fees/extras", body);
+            showToast(body.club ? "已新增（社費負擔）" : "已新增，分攤的人都已收到通知");
+            await reload();
+        } catch (error) {
+            showToast(error.message);
+            submit.disabled = false;
+        }
+    });
+    return form;
 }
 
 function renderBusPayments(data, canEdit, reload) {

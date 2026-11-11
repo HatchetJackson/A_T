@@ -453,3 +453,47 @@ class PushEndpointIn(BaseModel):
 
 class PushPreviewIn(BaseModel):
     preview: bool
+
+
+class DateDeleteIn(BaseModel):
+    """刪除比賽日（18.1）：keep_lodging＝取消的那幾晚旅館不退費，照原分攤收；bus_fee＝小巴取消費。"""
+    keep_lodging: bool = False
+    bus_fee: int = Field(default=0, ge=0, le=200000)
+
+
+class TransportExtraIn(BaseModel):
+    """交通其他費用（18.1）：club＝社費負擔；否則由 member_ids 平均分攤，付給 paid_by_id（先墊錢的人）。"""
+    title: str = Field(min_length=1, max_length=40)
+    amount: int = Field(ge=1, le=200000)
+    day: date | None = None
+    paid_by_id: int | None = None
+    club: bool = False
+    member_ids: list[int] = Field(default_factory=list, max_length=200)
+
+    @field_validator("title")
+    @classmethod
+    def clean_title(cls, v: str) -> str:
+        v = _clean(v)
+        if not v:
+            raise ValueError("請填寫費用名稱")
+        return v
+
+    @model_validator(mode="after")
+    def who_pays(self):
+        if self.club and self.member_ids:
+            raise ValueError("社費負擔時不需要選分攤的人")
+        if not self.club and not self.member_ids:
+            raise ValueError("請選擇分攤的人，或改成社費負擔")
+        if self.club and self.paid_by_id is None:
+            raise ValueError("社費負擔時請選擇先墊錢的人（社費要撥給他）")
+        if len(set(self.member_ids)) != len(self.member_ids):
+            raise ValueError("分攤的人重複")
+        return self
+
+
+class PaidFlag(BaseModel):
+    paid: bool
+
+
+class AmountIn(BaseModel):
+    amount: int = Field(ge=0, le=200000)

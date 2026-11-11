@@ -17,8 +17,9 @@ from . import notify as nt
 from . import services as sv
 from . import transport as tp
 from .db import (LEGS, Car, CarLeg, CarMeet, CompetitionDate, DriverApplication, Member, MinibusDay,
+                 TransportExtra, TransportExtraShare,
                  MatchInfo, MinibusLeg, TransportChoice, get_db)
-from .schemas import (BusPaidUpdate, CarCreate, CarUpdate, DriverApply, ManagedChoice, MeetIn, MeetNotifyIn, MyCarUpdate,
+from .schemas import (BusPaidUpdate, PaidFlag, TransportExtraIn, CarCreate, CarUpdate, DriverApply, ManagedChoice, MeetIn, MeetNotifyIn, MyCarUpdate,
                       MinibusUpdate, TransportChoiceIn, TransportSettings)
 from .security import current_member, current_transport_fee_viewer, current_transport_manager, perms_of
 
@@ -177,6 +178,7 @@ def build_view(db: Session, member: Member) -> dict:
         "matches": _matches_by_day(db),
         "dates": days,
         "costs": {
+            "extras": my_extras(db, member.id, names),
             "bus": {**bus, "payer": names.get(s.bus_payer_id) if s.bus_payer_id else None,
                     "paid": member.bus_paid, "paid_amount": member.bus_paid_amount,
                     "changed": member.bus_paid and member.bus_paid_amount != bus["total"]},
@@ -565,7 +567,40 @@ def fee_data(db: Session, choices=None, names=None, members=None) -> dict:
                          "grand_total": sum(r["total"] for r in bus_rows),
                          "paid_total": sum(r["paid_amount"] for r in bus_rows if r["paid"])},
         "car_debts": list(drivers.values()),
+        "extras": extras_list(db, names),
     }
+
+
+# ---- 交通其他費用（18.1）：停車費、過路費、小巴取消費等 ----
+def extras_list(db: Session, names: dict[int, str]) -> list[dict]:
+    shares: dict[int, list] = {}
+    for sh in db.scalars(select(TransportExtraShare).order_by(TransportExtraShare.id)):
+        shares.setdefault(sh.extra_id, []).append(
+            {"member_id": sh.member_id, "name": names.get(sh.member_id, "?"), "amount": sh.amount, "paid": sh.paid})
+    out = []
+    for e in db.scalars(select(TransportExtra).order_by(TransportExtra.id)):
+        rows = shares.get(e.id, [])
+        out.append({"id": e.id, "title": e.title, "day": e.day, "amount": e.amount, "club": e.club,
+                    "club_settled": e.club_settled, "paid_by": names.get(e.paid_by_id) if e.paid_by_id else None,
+                    "created_by": e.created_by, "shares": rows,
+                    "collected": sum(r["amount"] for r in rows if r["paid"])})
+    return out
+
+
+def my_extras(db: Session, member_id: int, names: dict[int, str]) -> dict:
+    """成員自己的其他費用：要付的（分攤）與可以收的（自己先墊的）。"""
+    owe = []
+    for sh, e in db.execute(select(TransportExtraShare, TransportExtra)
+                            .join(TransportExtra, TransportExtra.id == TransportExtraShare.extra_id)
+                            .where(TransportExtraShare.member_id == member_id)).all():
+        owe.append({"title": e.title, "day": e.day, "amount": sh.amount, "paid": sh.paid,
+                    "pay_to": names.get(e.paid_by_id) if e.paid_by_id else None})
+    receive = []
+    for e in db.scalars(select(TransportExtra).where(TransportExtra.paid_by_id == member_id)):
+        rows = list(db.scalars(select(TransportExtraShare).where(TransportExtraShare.extra_id == e.id)))
+        receive.append({"title": e.title, "day": e.day, "amount": e.amount, "club": e.club, "club_settled": e.club_settled,
+                        "collected": sum(r.amount for r in rows if r.paid), "due": sum(r.amount for r in rows)})
+    return {"owe": owe, "receive": receive}
 
 
 def arrangement_board(db: Session, choices, req, names) -> list:
@@ -606,7 +641,9 @@ def arrangement_board(db: Session, choices, req, names) -> list:
 @fees.get("")
 def transport_fees(who: dict = Depends(current_transport_fee_viewer), db: Session = Depends(get_db)):
     """交通費（社長、副社長可以唯讀查看）。"""
-    return {"can_edit": "transport" in who["perms"], **fee_data(db)}
+    can_edit = "transport" in who["perms"]
+    members = [{"id": i, "name": n} for i, n in sorted(_names(db).items(), key=lambda x: x[1])] if can_edit else []
+    return {"can_edit": can_edit, "members": members, **fee_data(db)}
 
 
 @manage.get("/member/{member_id}")
@@ -758,5 +795,75 @@ def mark_bus_paid(member_id: int, body: BusPaidUpdate, db: Session = Depends(get
     total = tp.bus_fees(db, tp.valid_choices(db)).get(member_id, {"total": 0})["total"]
     m.bus_paid = body.paid
     m.bus_paid_amount = total if body.paid else 0
+    db.commit()
+    return {"ok": True}
+
+
+@fees.post("/extras")
+def add_extra(body: TransportExtraIn, request: Request, who: dict = Depends(current_transport_manager),
+              db: Session = Depends(get_db)):
+    """新增其他費用：社費負擔，或由指定的人平均分攤（付給先墊錢的人）。"""
+    ids = set(body.member_ids) | ({body.paid_by_id} if body.paid_by_id else set())
+    found = set(db.scalars(select(Member.id).where(Member.id.in_(ids))))
+    if found != ids:
+        raise HTTPException(status_code=404, detail="找不到部分成員")
+    actor = hs.actor_of(request, db)
+    e = TransportExtra(title=body.title, amount=body.amount, day=body.day.isoformat() if body.day else "",
+                       paid_by_id=body.paid_by_id, club=body.club, created_by=actor[:60],
+                       created_at=datetime.now(timezone.utc))
+    db.add(e)
+    db.flush()
+    names = _names(db)
+    when = f"{body.day.month}/{body.day.day} " if body.day else ""
+    if body.club:
+        if body.paid_by_id:
+            nt.send(db, body.paid_by_id, f"【交通費】{when}{body.title} {body.amount} 元由社費負擔，社費會撥還給你。",
+                    category="transport")
+    else:
+        share = sv.share_of(body.amount, len(body.member_ids))
+        pay_to = names.get(body.paid_by_id, "交通負責人") if body.paid_by_id else "交通負責人"
+        for mid in body.member_ids:
+            db.add(TransportExtraShare(extra_id=e.id, member_id=mid, amount=share))
+            if mid != body.paid_by_id:
+                nt.send(db, mid, f"【交通費】新增費用：{when}{body.title} 共 {body.amount} 元，{len(body.member_ids)} 人分攤，"
+                                 f"你要付 {share} 元給 {pay_to}。", category="transport")
+    db.commit()
+    return {"ok": True, "id": e.id}
+
+
+@fees.delete("/extras/{extra_id}")
+def delete_extra(extra_id: int, who: dict = Depends(current_transport_manager), db: Session = Depends(get_db)):
+    e = db.get(TransportExtra, extra_id)
+    if e is None:
+        raise HTTPException(status_code=404, detail="找不到這筆費用")
+    for sh in db.scalars(select(TransportExtraShare).where(TransportExtraShare.extra_id == e.id)):
+        if not e.club:
+            nt.send(db, sh.member_id, f"【交通費】「{e.title}」這筆費用已取消，不用再付。", category="transport")
+        db.delete(sh)
+    db.delete(e)
+    db.commit()
+    return {"ok": True}
+
+
+@fees.post("/extras/{extra_id}/shares/{member_id}")
+def mark_extra_paid(extra_id: int, member_id: int, body: PaidFlag, who: dict = Depends(current_transport_manager),
+                    db: Session = Depends(get_db)):
+    sh = db.scalar(select(TransportExtraShare).where(TransportExtraShare.extra_id == extra_id,
+                                                     TransportExtraShare.member_id == member_id))
+    if sh is None:
+        raise HTTPException(status_code=404, detail="找不到這筆分攤")
+    sh.paid = body.paid
+    db.commit()
+    return {"ok": True}
+
+
+@fees.post("/extras/{extra_id}/club-settled")
+def mark_club_settled(extra_id: int, body: PaidFlag, who: dict = Depends(current_transport_manager),
+                      db: Session = Depends(get_db)):
+    """社費負擔的費用：標記社費已撥給先墊錢的人。"""
+    e = db.get(TransportExtra, extra_id)
+    if e is None or not e.club:
+        raise HTTPException(status_code=404, detail="找不到這筆社費負擔的費用")
+    e.club_settled = body.paid
     db.commit()
     return {"ok": True}

@@ -4,8 +4,8 @@ from datetime import timedelta
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from .db import (lodging_member_filter, AppSettings, Assignment, Attendance, CompetitionDate, LodgingSponsor, Member,
-                 Room, RoomPlaceholder, RoomType)
+from .db import (lodging_member_filter, AppSettings, Assignment, Attendance, CompetitionDate, LodgingCharge,
+                 LodgingKept, LodgingSponsor, Member, Room, RoomPlaceholder, RoomType)
 
 
 def settings(db: Session) -> AppSettings:
@@ -170,6 +170,13 @@ def member_costs(db: Session) -> dict[int, dict]:
         entry["nights"].append({"day": days.get(did, ""), "share": share, "fixed": amount is not None,
                                 "room": f"{label}（{plabel}" + ("，指定金額" if amount is not None else "") + "）"})
         entry["total"] += share
+    # 18.1：刪除比賽日時「保留住宿費」的那幾晚：房間已經不在了，照保留下來的金額收
+    kept_days = dict(db.execute(select(LodgingKept.id, LodgingKept.day)).all())
+    for c in db.scalars(select(LodgingCharge)):
+        entry = out.setdefault(c.member_id, {"total": 0, "nights": []})
+        entry["nights"].append({"day": kept_days.get(c.kept_id, ""), "share": c.amount, "kept": True,
+                                "room": f"{c.room}（已取消・費用保留）" if c.room else "已取消・費用保留"})
+        entry["total"] += c.amount
     for entry in out.values():
         entry["nights"].sort(key=lambda n: n["day"])
         entry["base"] = entry["total"]
@@ -219,9 +226,29 @@ def sponsor_list(db: Session, costs: dict[int, dict] | None = None) -> list[dict
 
 
 def hotel_total(db: Session) -> int:
-    """住宿費總額：所有已訂房間的房價加總（空房也要付）。"""
-    return int(db.scalar(select(func.coalesce(func.sum(RoomType.price), 0))
-                         .select_from(Room).join(RoomType, RoomType.id == Room.room_type_id)) or 0)
+    """住宿費總額：所有已訂房間的房價加總（空房也要付），加上「保留住宿費」那幾晚旅館仍要收的錢（18.1）。"""
+    rooms = int(db.scalar(select(func.coalesce(func.sum(RoomType.price), 0))
+                          .select_from(Room).join(RoomType, RoomType.id == Room.room_type_id)) or 0)
+    kept = int(db.scalar(select(func.coalesce(func.sum(LodgingKept.hotel_amount), 0))) or 0)
+    return rooms + kept
+
+
+def night_charges(db: Session, date_ids: list[int]) -> dict[int, dict]:
+    """某幾晚的費用快照（18.1，刪除比賽日「保留住宿費」用）：
+    {date_id: {"hotel": 房間總價, "charges": [(member_id, 金額, 房間名)]}}，規則和 member_costs 相同。"""
+    counts = occupant_counts(db)
+    out: dict[int, dict] = {did: {"hotel": 0, "charges": []} for did in date_ids}
+    for rid, did, label, price in db.execute(
+            select(Room.id, Room.date_id, Room.label, RoomType.price)
+            .join(RoomType, RoomType.id == Room.room_type_id).where(Room.date_id.in_(date_ids))).all():
+        out[did]["hotel"] += price
+        share = share_of(price, counts.get(rid, 1))
+        for mid in db.scalars(select(Assignment.member_id).where(Assignment.room_id == rid)):
+            out[did]["charges"].append((mid, share, label))
+        for p in db.scalars(select(RoomPlaceholder).where(RoomPlaceholder.room_id == rid,
+                                                          RoomPlaceholder.payer_id.is_not(None))):
+            out[did]["charges"].append((p.payer_id, p.amount if p.amount is not None else share, f"{label}（{p.label}）"))
+    return out
 
 
 def payment_rows(db: Session) -> list[dict]:

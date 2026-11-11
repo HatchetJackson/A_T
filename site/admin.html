@@ -122,6 +122,18 @@
 
   <p class="toast" id="toast" role="status" hidden></p>
 
+  <!-- 刪除比賽日：影響預覽（18.1） -->
+  <dialog class="modal modal-wide" id="dateDeleteDialog" aria-labelledby="dateDeleteTitle">
+    <div class="modal-body">
+      <h2 id="dateDeleteTitle">刪除比賽日</h2>
+      <div id="dateDeleteBody"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="dateDeleteCancel">取消</button>
+        <button type="button" class="btn btn-danger" id="dateDeleteConfirm">確認刪除</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- 個人碼只顯示這一次 -->
   <dialog class="modal" id="codeDialog" aria-labelledby="codeTitle">
     <div class="modal-body">
