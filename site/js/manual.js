@@ -22,17 +22,6 @@ const GUIDES = {
                 ["每一天都要選一個選項。需要住宿的晚上可選：和大家一起訂、自己訂、當日返回、沒有去；不需住宿的日子只有：會去、沒有去。", "Answer every date. Nights with lodging have four options; other days have two."],
                 ["那天只來住、不比賽：選一起訂或自己訂後，再勾「這天只住宿，不去比賽」。", "Staying only? Tick “Staying only, not competing”."]],
               warn: [["負責人訂完房後才改選項，可能仍要負擔已訂房間的費用；每次修改都會留下紀錄。", "Changing after booking may still cost you; every change is recorded."]] },
-            { icon: "🛏", name: ["看名單與選房", "Lists and rooms"], where: ["側邊欄 → 住宿", "Sidebar → Lodging"], steps: [
-                ["點數字方塊可以看每一類的名單；一起訂名單裡綠色是已選房、橘紅色是還沒選房。", "Tap a number to see names. Green = room chosen, orange-red = not yet."],
-                ["開放選房後，在你「一起訂」的晚上按「住這間」加入，可以換房或離開。", "When rooms open, tap “Join” on your team-booking nights."]],
-              tips: [["標示「保留」的房間由負責人安排，不能自己選入或離開。", "Reserved rooms are assigned by the organizer."],
-                ["「我的住宿費」＝房價 ÷ 實際入住人數，有人換房時會跟著變動。", "Your cost = room price ÷ current occupants."]] },
-            { icon: "🚐", name: ["選交通", "Transport"], where: ["側邊欄 → 交通", "Sidebar → Transport"], steps: [
-                ["系統會依你的出席與住宿，自動列出你每天需要的路段（例如 學校 → 比賽場地）。", "Your legs are listed automatically from your attendance."],
-                ["每一段選一種：小巴（有開時）、搭某位成員的車、自行前往。已滿的選項不能選。", "Choose minibus, a member’s car, or on your own for each leg."],
-                ["「我的交通費」會列出小巴費要付給代墊人多少、搭車費要付給哪位駕駛多少。", "“My transport cost” shows what to pay and to whom."]],
-              tips: [["想幫忙開車載人？在交通頁「我可以開車載人」填可載人數送出申請，交通負責人核准後你就是駕駛。", "Want to drive? Apply on the Transport page; the transport manager approves it."],
-                ["交通負責人設為「安排完畢」後，你只會看到自己的交通方式、同車的人，以及駕駛設定的集合時間與地點，不能再自己修改。", "Once arranged, you only see your own transport and meeting info, and cannot change it."]] },
             { icon: "📋", name: ["注意事項與比賽資訊", "Notes and match info"], where: ["側邊欄 → 注意事項", "Sidebar → Notes"], steps: [
                 ["上方「比賽資訊」每天一張卡片：對手、球衣顏色、比賽時間，以及球員要到場集合的時間。", "Match cards show opponent, jersey, kick-off and assembly time."],
                 ["下方是要帶的東西；勾選框只是幫你自己確認，不會儲存。", "Below is the packing list; checkboxes are not saved."]] },
@@ -42,13 +31,8 @@ const GUIDES = {
                 ["交通安排完畢後，比賽當天與前一天，駕駛和同車乘客看得到彼此的電話，比賽結束後自動看不到。", "Drivers and their passengers see each other’s numbers on match day and the day before."]],
               warn: [["電話只用在聯絡比賽相關事務，請不要轉傳或截圖外流。", "Use numbers only for team matters; don’t share them."]] },
             { icon: "🔔", name: ["通知", "Messages"], where: ["側邊欄 → 通知（紅色數字是未讀數）", "Sidebar → Messages"], steps: [
-                ["訊息分成：公告（給所有人）、私訊（只給你，包含駕駛發的集合通知）、系統（例如你的車被取消，要重新選擇）。", "Announcements, direct messages (incl. meeting notices) and system notices."],
-                ["每則訊息會標出分類（公告、駕駛群組、私訊、集合通知、住宿通知、交通通知）、發送人的身分（系統、社長、駕駛…），以及你是以什麼身分收到（球員、乘客、駕駛…）；上方可以依分類篩選。", "Each message shows its category, the sender’s role and the role you received it as."],
                 ["看完後按該則的「標為已讀」，或按「全部標為已讀」，未讀數字才會消失。", "Press “Mark as read” (or “Mark all read”) to clear the unread count."],
-                ["別人發給你的訊息可以按「👍 收到」讓對方知道你看到了，有疑問就按「❓ 有問題」或「回覆」。回覆只有對方看得到；回覆系統通知會轉給負責的住宿或交通負責人與管理員。", "Tap “Got it” or “Question”, or reply — only the sender sees your reply."]],
-              warn: [["想在手機收到提醒：在「通知」頁按「在這台裝置開啟推播」並允許通知。iPhone／iPad 要先用 Safari 加入主畫面，從主畫面的圖示打開後才能開啟。每台裝置要各自開啟。", "To get alerts, tap “Enable” on the Messages page (iPhone: add to Home Screen first)."],
-                ["開啟推播後，App 圖示右上角會顯示未讀數（iPhone 與電腦顯示數字；Android 只顯示小點）。數字是「還沒按已讀」的則數，看完記得按「標為已讀」。", "The app icon shows your unread count; mark messages as read to clear it."]],
-              tips: [["你自己發的訊息下方會顯示幾人已回應，點開可以看到誰收到、誰有問題、誰還沒回應。", "Under your own messages you can see who has responded."]] }
+                ["想讓對方知道你看到了，按「👍 收到」；有疑問按「❓ 有問題」，或按「回覆」寫下內容。回覆只有對方看得到。", "Tap “Got it” or “Question”, or reply — only the sender sees your reply."]] }
         ]
     },
     coach: {
