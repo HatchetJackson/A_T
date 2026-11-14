@@ -8,7 +8,7 @@
  */
 "use strict";
 
-const VERSION = "18.1.1";
+const VERSION = "18.2";
 // 17.4：快取名稱加上網站路徑。課堂 Demo 的網址是全班共用同一個網域（/學號/），
 // 同網域的快取是共用的，加上前綴才不會清到別人的快取，別人也不會清到我們的。
 const PREFIX = "club-lodging:" + new URL(self.registration.scope).pathname + ":";
@@ -61,7 +61,7 @@ self.addEventListener("push", (event) => {
     const title = typeof data.title === "string" ? data.title.slice(0, 60) : "暨大足球系統";
     const body = typeof data.body === "string" ? data.body.slice(0, 200) : "你有一則新通知";
     // 只允許開啟本網站的頁面
-    const url = typeof data.url === "string" && /^[a-z0-9-]+\.html$/.test(data.url) ? data.url : "messages.html";
+    const url = typeof data.url === "string" && /^[a-z0-9-]+\.html(\?box=(system|messages))?$/.test(data.url) ? data.url : "messages.html";
     const tasks = [self.registration.showNotification(title, {
         body, tag: typeof data.tag === "string" ? data.tag.slice(0, 40) : undefined,
         icon: "icons/icon-192.png", badge: "icons/favicon-32.png", data: { url }

@@ -289,7 +289,8 @@ function dayPager(dates, renderDay, options) {
     // 手機左右滑動：水平移動夠大、垂直移動不大時才換頁，避免干擾捲動
     let startX = null, startY = null;
     body.addEventListener("touchstart", (e) => {
-        if (e.touches.length !== 1) return;
+        // 18.2：在交通看板拖曳名字時不換頁
+        if (e.touches.length !== 1 || e.target.closest?.("[data-no-swipe], .arr-chip")) { startX = null; return; }
         startX = e.touches[0].clientX;
         startY = e.touches[0].clientY;
     }, { passive: true });

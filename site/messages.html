@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>通知 Messages</title>
+  <title>訊息與通知 Inbox</title>
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#c8612f">
   <link rel="icon" href="favicon.ico" sizes="any">
@@ -21,7 +21,7 @@
 <body data-page="messages">
   <header class="topbar">
     <div class="topbar-inner">
-      <h1 class="brand">通知 <span class="brand-en">Messages</span></h1>
+      <h1 class="brand">訊息與通知 <span class="brand-en">Inbox</span></h1>
       <div class="me" id="meBox" hidden>
         <span class="me-name" id="meName"></span>
         <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">登出 Log out</button>
@@ -45,6 +45,12 @@
         <button type="submit" class="btn btn-primary">發送 Send</button>
       </form>
     </section>
+
+    <div class="msg-box-tabs" role="tablist" aria-label="訊息或系統通知">
+      <button type="button" class="box-tab" role="tab" id="tabMessages" data-box="messages">💬 訊息 <span class="en-inline">Messages</span><span class="box-unread" hidden></span></button>
+      <button type="button" class="box-tab" role="tab" id="tabSystem" data-box="system">🔔 系統通知 <span class="en-inline">Notifications</span><span class="box-unread" hidden></span></button>
+    </div>
+    <p class="muted small box-hint" id="boxHint"></p>
 
     <div class="msg-filters" role="group" aria-label="篩選 Filter">
       <span id="msgCats" class="msg-cats"></span>

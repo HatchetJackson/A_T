@@ -8,6 +8,14 @@
 const CAT_EN = { announce: "Announcement", drivers: "Drivers", direct: "Direct", meet: "Meeting", lodging: "Lodging", transport: "Transport" };
 let msgData = null;
 let filter = "all";
+/* 18.2：真人發的「訊息」和系統自動產生的「系統通知」分成兩個分頁 */
+const BOX_HINT = {
+    messages: "社長、負責人、駕駛等真人發給你的公告、私訊、集合通知與回覆。 Messages sent by people.",
+    system: "系統自動產生的通知，例如住宿、交通、比賽日異動。 Automatic notifications from the system."
+};
+const boxParam = new URLSearchParams(location.search).get("box");
+let box = boxParam === "system" ? "system" : "messages";
+let boxChosen = boxParam === "system" || boxParam === "messages";
 
 async function init() {
     let session;
@@ -120,10 +128,17 @@ async function load() {
         showToast(error.message);
         return;
     }
+    // 沒有指定分頁時：訊息沒有未讀、系統通知有未讀，就先打開系統通知
+    if (!boxChosen) {
+        boxChosen = true;
+        const unread = (k) => msgData.messages.some((m) => m.box === k && m.unread);
+        if (!unread("messages") && unread("system")) box = "system";
+    }
     renderCompose();
+    renderTabs();
     renderCats();
     renderList();
-    document.getElementById("readAllBtn").hidden = !msgData.messages.some((m) => m.unread);
+    document.getElementById("readAllBtn").hidden = !boxMessages().some((m) => m.unread);
     refreshUnread();
     closeReadNotifications();
 }
@@ -172,12 +187,46 @@ function renderCompose() {
     if ([...to.options].some((o) => o.value === prev)) to.value = prev;
 }
 
-/* 分類篩選：全部、未讀、各分類（有訊息的才顯示）、我發的 */
+function boxMessages() {
+    return msgData.messages.filter((m) => m.box === box);
+}
+
+/* 分頁：訊息／系統通知，各自顯示未讀數 */
+function renderTabs() {
+    for (const tab of document.querySelectorAll(".box-tab")) {
+        const key = tab.dataset.box;
+        const n = msgData.messages.filter((m) => m.box === key && m.unread).length;
+        tab.classList.toggle("is-active", key === box);
+        tab.setAttribute("aria-selected", String(key === box));
+        const badge = tab.querySelector(".box-unread");
+        badge.hidden = n === 0;
+        badge.textContent = n > 99 ? "99+" : String(n);
+    }
+    document.getElementById("boxHint").textContent = BOX_HINT[box];
+}
+
+function switchBox(key) {
+    if (key === box) return;
+    box = key;
+    filter = "all";
+    const url = new URL(location.href);
+    url.searchParams.set("box", key);
+    history.replaceState(null, "", url);
+    renderTabs();
+    renderCats();
+    renderList();
+    document.getElementById("readAllBtn").hidden = !boxMessages().some((m) => m.unread);
+}
+
+for (const tab of document.querySelectorAll(".box-tab")) tab.addEventListener("click", () => switchBox(tab.dataset.box));
+
+/* 分類篩選（在目前的分頁內）：全部、未讀、各分類（有訊息的才顯示）、我發的 */
 function renderCats() {
-    const box = document.getElementById("msgCats");
-    box.replaceChildren();
-    const count = (fn) => msgData.messages.filter(fn).length;
-    const items = [["all", "全部 All", msgData.messages.length], ["unread", "未讀 Unread", count((m) => m.unread)]];
+    const cats = document.getElementById("msgCats");
+    cats.replaceChildren();
+    const mine = boxMessages();
+    const count = (fn) => mine.filter(fn).length;
+    const items = [["all", "全部 All", mine.length], ["unread", "未讀 Unread", count((m) => m.unread)]];
     for (const [key, zh] of Object.entries(msgData.categories)) {
         const n = count((m) => m.category === key && !m.sent_by_me);
         if (n) items.push([key, zh + " " + (CAT_EN[key] || ""), n]);
@@ -189,18 +238,19 @@ function renderCats() {
         const b = el("button", { type: "button", className: "btn btn-ghost btn-sm cat-" + key + (filter === key ? " is-active" : ""),
             dataset: { filter: key } }, [label, el("span", { className: "cat-count", text: String(n) })]);
         b.addEventListener("click", () => { filter = key; renderCats(); renderList(); });
-        box.append(b);
+        cats.append(b);
     }
 }
 
 function renderList() {
     const list = document.getElementById("msgList");
     list.replaceChildren();
-    const shown = msgData.messages.filter((m) =>
+    const shown = boxMessages().filter((m) =>
         filter === "all" || (filter === "unread" && m.unread) || (filter === "sent" && m.sent_by_me) ||
         (m.category === filter && !m.sent_by_me));
     if (!shown.length) {
-        list.append(el("p", { className: "card muted" }, [bi("目前沒有訊息。", "No messages.")]));
+        list.append(el("p", { className: "card muted" }, [box === "system"
+            ? bi("目前沒有系統通知。", "No notifications.") : bi("目前沒有訊息。", "No messages.")]));
         return;
     }
     for (const m of shown) list.append(messageCard(m));
@@ -226,7 +276,7 @@ function messageCard(m) {
         m.as_role ? el("p", { className: "msg-as" }, ["你以 ", el("span", { className: "role-chip as", text: m.as_role }),
             " 的身分收到", el("span", { className: "en-inline", text: "Received as " + m.as_role })]) : null,
         m.reply_to ? el("p", { className: "msg-quote" }, ["回覆 " + m.reply_to.sender + "：「" + m.reply_to.snippet + (m.reply_to.snippet.length >= 60 ? "…" : "") + "」"]) : null,
-        el("p", { className: "msg-body", text: m.body })
+        el("p", { className: "msg-body" }, linkify(m.body))
     ]);
     if (m.reactions) card.append(reactionSummary(m.reactions));
     const actions = el("div", { className: "msg-actions" });
@@ -258,6 +308,21 @@ function messageCard(m) {
     return card;
 }
 
+/* 訊息裡的 https 網址（例如集合通知的導航連結）變成可點的連結；其餘仍是純文字，不使用 innerHTML */
+function linkify(text) {
+    const parts = [];
+    for (const piece of text.split(/(https:\/\/[^\s]+)/)) {
+        let url = null;
+        if (piece.startsWith("https://")) {
+            try { url = new URL(piece); } catch { url = null; }
+        }
+        parts.push(url && url.protocol === "https:"
+            ? el("a", { href: url.href, target: "_blank", rel: "noopener noreferrer", text: piece })
+            : piece);
+    }
+    return parts;
+}
+
 /* 誰收到、誰有問題、誰還沒回應（只有發送人看得到） */
 function reactionSummary(r) {
     const done = r.ok.length + r.question.length;
@@ -274,7 +339,7 @@ function reactionSummary(r) {
 function openReply(box, m, prefill) {
     box.hidden = false;
     box.replaceChildren();
-    const target = m.sender_name ? m.sender_name : (m.sender_role === "系統" ? "負責人與管理員" : m.sender_role);
+    const target = m.sender_name ? m.sender_name : (m.sender_role === "系統" ? (m.category === "announce" ? "管理員" : "負責人與管理員") : m.sender_role);
     const ta = el("textarea", { rows: 3, maxLength: 1000, "aria-label": "回覆內容 Reply" });
     ta.value = prefill;
     const count = el("span", { className: "muted small", text: ta.value.length + " / 1000" });
@@ -326,7 +391,7 @@ document.getElementById("composeForm").addEventListener("submit", async (e) => {
     }
 });
 
-document.getElementById("readAllBtn").addEventListener("click", () => markRead("api/messages/read"));
+document.getElementById("readAllBtn").addEventListener("click", () => markRead("api/messages/read?box=" + box));
 
 document.getElementById("logoutBtn").addEventListener("click", async () => {
     try { await Api.post("api/logout"); } catch { /* 忽略 */ }

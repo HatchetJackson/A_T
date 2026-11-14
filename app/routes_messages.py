@@ -61,8 +61,17 @@ def _is_driver(db: Session, member: Member) -> bool:
     return db.scalar(select(Car.id).where(Car.driver_id == member.id)) is not None
 
 
+def _system_expr():
+    """系統自動產生的通知（18.2 起和真人發的訊息分開顯示）。"""
+    return or_(Message.kind == "system", Message.sender_role == "系統")
+
+
+def is_system(m: Message) -> bool:
+    return m.kind == "system" or m.sender_role == "系統"
+
+
 def _admin_sent():
-    return and_(Message.sender_member_id.is_(None), Message.kind != "system")
+    return and_(Message.sender_member_id.is_(None), ~_system_expr())
 
 
 def _send_rights(is_admin: bool, member: Member | None) -> dict:
@@ -93,7 +102,7 @@ def _visible(db: Session, member: Member | None, is_admin: bool):
 
 def _mine(m: Message, is_admin: bool, member: Member | None) -> bool:
     if is_admin:
-        return m.sender_member_id is None and m.kind != "system"
+        return m.sender_member_id is None and not is_system(m)
     return m.sender_member_id == member.id
 
 
@@ -169,11 +178,12 @@ def inbox(request: Request, db: Session = Depends(get_db)):
     out = []
     for m in rows:
         mine = _mine(m, is_admin, member)
-        system = m.kind == "system"
+        system = is_system(m)
         item = {
             "id": m.id,
             "at": (m.at if m.at.tzinfo else m.at.replace(tzinfo=timezone.utc)).isoformat(),
             "kind": m.kind, "body": m.body,
+            "box": "system" if system else "messages",
             "sender": m.sender, "sender_name": _sender_name(m), "sender_role": _sender_role(m),
             "sender_tags": tags.get(m.sender_member_id, []) if m.sender_member_id else [],
             "as_role": _as_role(m, member, mine),
@@ -211,9 +221,14 @@ def inbox(request: Request, db: Session = Depends(get_db)):
     }
 
 
-def _unread_query(db: Session, member: Member | None, is_admin: bool):
+def _unread_query(db: Session, member: Member | None, is_admin: bool, box: str | None = None):
     reader = _reader(is_admin, member)
-    q = (_visible(db, member, is_admin)
+    q = _visible(db, member, is_admin)
+    if box == "system":
+        q = q.where(_system_expr())
+    elif box == "messages":
+        q = q.where(~_system_expr())
+    q = (q
          .outerjoin(MessageRead, (MessageRead.message_id == Message.id) & (MessageRead.member_id == reader))
          .where(MessageRead.id.is_(None)))
     if is_admin:
@@ -225,15 +240,19 @@ def _unread_query(db: Session, member: Member | None, is_admin: bool):
 def unread_count(request: Request, db: Session = Depends(get_db)):
     is_admin, member = _who(request, db)
     nt.daily_cleanup(db)  # 每天最多一次：刪除超過 180 天且大家都已讀的通知
-    return {"count": db.scalar(select(func.count()).select_from(_unread_query(db, member, is_admin).subquery()))}
+    count = lambda box=None: db.scalar(select(func.count()).select_from(_unread_query(db, member, is_admin, box).subquery()))
+    return {"count": count(), "messages": count("messages"), "system": count("system")}
 
 
 @router.post("/read")
-def mark_read(request: Request, db: Session = Depends(get_db)):
+def mark_read(request: Request, box: str | None = None, db: Session = Depends(get_db)):
+    """全部標為已讀；box=messages／system 時只標記該分頁。"""
     check_csrf(request)
+    if box not in (None, "messages", "system"):
+        raise HTTPException(status_code=422, detail="box 只能是 messages 或 system")
     is_admin, member = _who(request, db)
     reader = _reader(is_admin, member)
-    for m in db.scalars(_unread_query(db, member, is_admin)):
+    for m in db.scalars(_unread_query(db, member, is_admin, box)):
         db.add(MessageRead(message_id=m.id, member_id=reader))
     try:
         db.commit()
@@ -316,8 +335,8 @@ def reply(message_id: int, body: ReplyIn, request: Request, db: Session = Depend
         if db.get(Member, parent.sender_member_id) is None:
             raise HTTPException(status_code=404, detail="原發送人已不在名單中 / The sender no longer exists")
         recipient, as_role = parent.sender_member_id, "原發送人"
-    elif parent.kind != "system":
-        audience = "admin"  # 管理員發的訊息：回給管理員
+    elif not is_system(parent) or _category(parent) == "announce":
+        audience = "admin"  # 管理員發的訊息、系統公告（例如比賽日異動）：回給管理員
     else:
         # 系統通知：依分類轉給負責人（與管理員）
         audience = "lodging" if _category(parent) == "lodging" else "transport"
@@ -340,7 +359,7 @@ def react(message_id: int, body: ReactionIn, request: Request, db: Session = Dep
     if is_admin:
         raise HTTPException(status_code=403, detail="管理員不能使用快速回應")
     m = _get_visible(db, message_id, member, is_admin)
-    if m.kind == "system" or _mine(m, is_admin, member):
+    if is_system(m) or _mine(m, is_admin, member):
         raise HTTPException(status_code=422, detail="這則訊息不能回應 / Can't react to this message")
     db.execute(delete(MessageReaction).where(MessageReaction.message_id == m.id, MessageReaction.member_id == member.id))
     if body.kind:

@@ -37,7 +37,7 @@ def test_meet_campus(admin):
     # 上車後通知內容包含「校外」
     cs["CM_Rider"].put("/api/transport/choice", json={**origin_leg, "kind": "car", "car_id": car["id"]})
     assert drv.post("/api/transport/my-car/meet/notify", json=origin_leg).json()["sent"] == 1
-    assert any("在 校外 校門 集合" in m["body"] for m in cs["CM_Rider"].get("/api/messages").json()["messages"])
+    assert any("集合地點：校外 校門" in m["body"] for m in cs["CM_Rider"].get("/api/messages").json()["messages"])
     # 交通看板也有
     board = admin.get("/api/transport/manage/overview").json()["board"]
     cars = [c for d in board if d["id"] == origin_leg["date_id"] for l in d["legs"] if l["leg"] == origin_leg["leg"] for c in l["cars"] if c["driver"] == "CM_Drv"]

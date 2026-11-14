@@ -856,3 +856,56 @@ body.is-offline #applyCard { pointer-events: none; opacity: .6; }
 .extra-pick { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; font-size: .88rem; }
 .extra-pick input { width: auto; margin: 0; }
 .extra-pickwrap[hidden] { display: none; }
+
+/* 18.2：訊息／系統通知分頁 */
+.msg-box-tabs { display: flex; gap: 0; border-bottom: 2px solid var(--line, #e5ddd3); margin-bottom: 4px; }
+.box-tab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: .35rem; padding: .7rem .5rem;
+  font: inherit; font-weight: 700; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -2px;
+  color: var(--muted, #6b6259); cursor: pointer; }
+.box-tab.is-active { color: var(--brand); border-bottom-color: var(--brand); }
+.box-tab .en-inline { font-weight: 500; }
+.box-unread { background: #d64545; color: #fff; border-radius: 999px; font-size: .72rem; font-weight: 800; padding: 0 .45rem; min-width: 1.2rem; }
+.box-hint { margin: 0 0 6px; }
+@media (max-width: 420px) { .box-tab .en-inline { display: none; } }
+
+/* 18.2：交通安排看板（列表＋拖曳） */
+.arr-savebar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px; margin-bottom: 10px; padding: 8px 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+.arr-savebar p { margin: 0; }
+.arr-savebar.has-changes { background: #fff6e6; border-color: #f0c674; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.arr-savebar-btns { display: flex; gap: 6px; }
+.board-leg { display: grid; gap: 10px; }
+.arr-cars { display: grid; gap: 8px; }
+.arr-car { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: grid; gap: 6px; }
+.arr-car.is-warn { border-color: var(--danger); background: #fff4f0; }
+.arr-car.is-over { outline: 2px solid var(--danger); }
+.arr-car-head { margin: 0; display: inline; }
+.arr-cap { margin-left: .2rem; font-weight: 800; color: var(--muted); }
+.arr-car .car-meet { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.arr-slots { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.arr-chip, .arr-drop { font: inherit; font-size: .86rem; min-height: 32px; min-width: 64px; padding: .2rem .7rem; border-radius: 8px; cursor: grab; }
+.arr-chip { background: #fff; border: 1px solid #c9a98f; color: var(--ink, #3b2a20); font-weight: 600; touch-action: none; user-select: none; -webkit-user-select: none; }
+.arr-chip:hover { border-color: var(--brand); }
+.arr-chip.is-moved { background: #fff6e6; border-color: #e0a63a; }
+.arr-chip.is-moved::after { content: " •"; color: #c47f00; }
+.arr-chip.is-picked { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+.arr-chip.is-dragging { opacity: .35; }
+.arr-drop { background: transparent; border: 1.5px dashed #cdbca9; color: var(--muted); cursor: pointer; }
+.arr-drop.arr-here { display: none; }
+.board-day.is-picking .arr-drop.arr-here { display: inline-block; }
+.board-day.is-picking .arr-drop { border-color: var(--brand); color: var(--brand); }
+.arr-pools { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.arr-pool { border: 1px dashed var(--line); border-radius: 10px; padding: 8px; min-height: 64px; background: var(--surface); }
+.arr-pool.is-undecided { border-color: #f0b4a3; background: #fff7f4; }
+.arr-pool.is-undecided .arr-chip { border-color: #f0b4a3; }
+.is-over-target { outline: 3px solid var(--brand); outline-offset: 2px; background: var(--brand-soft) !important; }
+.arr-ghost { position: fixed; z-index: 1000; pointer-events: none; transform: translate(-50%, -120%); padding: .25rem .7rem;
+  background: var(--brand); color: var(--brand-ink); border-radius: 8px; font-weight: 700; font-size: .86rem; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+body.is-dragging-chip { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+
+/* 18.2：成員交通頁：小車子與選項 */
+.my-car { max-width: 320px; margin: 4px 0 6px; }
+.seat.is-me { outline: 2px solid var(--brand); font-weight: 800; }
+.seat.is-driver.is-me { outline-color: #ffb37a; }
+.t-change > summary { cursor: pointer; font-weight: 700; color: var(--brand); margin: 4px 0; }
+.t-pax { color: var(--ink, #3b2a20); }

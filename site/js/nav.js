@@ -10,7 +10,7 @@ const NAV_ITEMS = {
     transport: { href: "transport.html", zh: "交通", en: "Transport", icon: "🚐" },
     notices: { href: "notices.html", zh: "注意事項", en: "Notes", icon: "📋" },
     phonebook: { href: "phonebook.html", zh: "電話簿", en: "Phone book", icon: "📞" },
-    messages: { href: "messages.html", zh: "通知", en: "Messages", icon: "🔔" },
+    messages: { href: "messages.html", zh: "訊息與通知", en: "Inbox", icon: "🔔" },
     payments: { href: "payments.html", zh: "住宿費", en: "Lodging fees", icon: "💰" },
     lodgingManage: { href: "admin.html", zh: "住宿管理", en: "Lodging admin", icon: "🏨" },
     transportFees: { href: "transport-fees.html", zh: "交通費", en: "Transport fees", icon: "💵" },

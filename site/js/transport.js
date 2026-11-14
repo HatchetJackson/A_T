@@ -237,16 +237,6 @@ function renderDay(view, d, ctx, arranged) {
     }
     for (const leg of mine) card.append(arranged ? renderArrangedLeg(view, d, leg) : renderLeg(view, d, leg, ctx));
 
-    if (!arranged) {
-        // 其他人的交通與沒去的名單（折疊）
-        const others = d.legs.filter((l) => !l.needed);
-        const more = el("details", { className: "t-more" }, [el("summary", null, ["其他路段與沒去的人", el("span", { className: "en-inline", text: "Other legs" })])]);
-        for (const leg of others) {
-            more.append(el("h3", { className: "t-leg-title", text: view.labels[leg.leg].zh }), renderSummary(leg.summary));
-        }
-        more.append(el("p", { className: "small" }, ["當天沒有去 Not going：", d.not_going.length ? d.not_going.join("、") : "—"]));
-        card.append(more);
-    }
     return card;
 }
 
@@ -258,25 +248,27 @@ function campusTag(meet) {
     return c ? el("span", { className: "campus-tag is-" + meet.campus, title: c[1], text: c[0] }) : null;
 }
 
-/* 集合時間與地點（駕駛設定；只有出發的路段有） */
-function meetLine(meet, isDriver) {
-    if (!meet || !(meet.time || meet.place || meet.map_url)) {
-        return el("p", { className: "meet-line is-empty" }, [bi(isDriver ? "集合資訊：尚未設定（到「我的開車行程」設定）" : "集合資訊：駕駛尚未設定",
-            isDriver ? "Meeting info not set yet" : "The driver has not set the meeting info yet")]);
-    }
-    return el("p", { className: "meet-line" }, [
-        el("span", { className: "meet-k", text: "集合 Meet" }),
-        el("strong", { text: meet.time || "時間未定" }), " · ", campusTag(meet), el("strong", { text: meet.place || "地點未定" }),
-        mapLink(meet.map_url, "📍 導航 Map")]);
-}
-
 function choiceSentence(c) {
     if (c.kind === "car") return el("span", null, ["搭 " + c.driver + " 的車", el("span", { className: "en", text: "Ride with " + c.driver })]);
     const [zh, en] = KIND_LABEL[c.kind];
     return el("span", null, [zh, el("span", { className: "en", text: en })]);
 }
 
-/* 安排完畢：只顯示自己的選擇、集合資訊與同車的人 */
+/* 18.2：已選搭車或自己開車時，用小車子圖案顯示駕駛、乘客、集合時間與地點 */
+function myCar(view, leg) {
+    const c = leg.choice;
+    if (!c || (c.kind !== "car" && c.kind !== "drive")) return null;
+    const found = leg.summary.cars.find((x) => x.car_id === c.car_id);
+    const opt = leg.options.find((o) => o.car_id === c.car_id);
+    const seats = found ? found.seats : opt ? opt.seats : (c.kind === "drive" && view.my_car ? view.my_car.seats : 0);
+    const showMeet = view.meet_legs.includes(leg.leg);
+    return carShape({
+        driver: c.kind === "drive" ? view.member.name : c.driver,
+        passengers: found ? found.passengers : [], seats, driving: true, meet: c.meet
+    }, showMeet, { me: view.member.name, emptyMeet: c.kind === "drive" ? "尚未設定（到「我的開車行程」設定）" : "駕駛尚未設定集合" });
+}
+
+/* 安排完畢：只顯示自己的選擇（搭車／開車用小車子圖案） */
 function renderArrangedLeg(view, d, leg) {
     const label = view.labels[leg.leg];
     const box = el("div", { className: "t-leg is-arranged" + (leg.choice ? "" : " is-undecided") });
@@ -287,16 +279,13 @@ function renderArrangedLeg(view, d, leg) {
         return box;
     }
     box.append(el("p", { className: "my-choice" }, [choiceSentence(leg.choice)]));
-    const c = leg.choice;
-    if ((c.kind === "car" || c.kind === "drive") && view.meet_legs.includes(leg.leg)) box.append(meetLine(c.meet, c.kind === "drive"));
-    if (c.kind === "car" || c.kind === "drive") {
-        const car = leg.summary.cars.find((x) => x.car_id === c.car_id);
-        const mates = (car ? car.passengers : []).filter((n) => n !== view.member.name);
-        if (mates.length) box.append(el("p", { className: "small" }, [el("strong", { text: (c.kind === "drive" ? "乘客 Passengers" : "同車 Also in the car") + "：" }), mates.join("、")]));
-    }
+    const car = myCar(view, leg);
+    if (car) box.append(el("div", { className: "my-car" }, [car]));
     return box;
 }
 
+/* 選擇交通方式。18.2：每台車的選項直接列出駕駛與乘客，不再列出整段的名單；
+ * 已經選好搭車或開車時，上方用小車子圖案顯示，選項收進「更改」裡。 */
 function renderLeg(view, d, leg, ctx) {
     const label = view.labels[leg.leg];
     const box = el("div", { className: "t-leg" + (leg.choice ? "" : " is-undecided") });
@@ -305,6 +294,7 @@ function renderLeg(view, d, leg, ctx) {
         leg.choice ? null : el("span", { className: "tag-due", text: "未選擇 Not chosen" })
     ]));
 
+    const passengersOf = (carId) => (leg.summary.cars.find((x) => x.car_id === carId) || { passengers: [] }).passengers;
     const group = el("div", { className: "t-options", role: "radiogroup", "aria-label": label.zh });
     const name = "leg-" + d.id + "-" + leg.leg + (ctx.managed ? "-m" : "");
     for (const opt of leg.options) {
@@ -321,16 +311,21 @@ function renderLeg(view, d, leg, ctx) {
             }
             await ctx.reload();
         });
-        group.append(el("label", { className: "t-option" + (selected ? " is-selected" : "") }, [input, optionText(opt, full)]));
+        group.append(el("label", { className: "t-option" + (selected ? " is-selected" : "") },
+            [input, optionText(opt, full, opt.kind === "car" ? passengersOf(opt.car_id) : null)]));
     }
-    box.append(group);
-    const c = leg.choice;
-    if (c && (c.kind === "car" || c.kind === "drive") && view.meet_legs.includes(leg.leg)) box.append(meetLine(c.meet, c.kind === "drive"));
-    box.append(renderSummary(leg.summary));
+    const car = myCar(view, leg);
+    if (car) {
+        box.append(el("p", { className: "my-choice" }, [choiceSentence(leg.choice)]), el("div", { className: "my-car" }, [car]));
+        box.append(el("details", { className: "t-change" }, [
+            el("summary", null, ["更改交通方式", el("span", { className: "en-inline", text: "Change" })]), group]));
+    } else {
+        box.append(group);
+    }
     return box;
 }
 
-function optionText(opt, full) {
+function optionText(opt, full, passengers) {
     const [zh, en] = KIND_LABEL[opt.kind];
     if (opt.kind === "minibus") {
         const cap = opt.capacity > 0 ? " · " + opt.used + "/" + opt.capacity + " 人" : "";
@@ -339,34 +334,21 @@ function optionText(opt, full) {
             full ? el("span", { className: "t-meta t-full", text: "已滿 Full" }) : null]);
     }
     if (opt.kind === "car") {
-        // 17.7.2：選車時就看得到集合時間、校內／校外與地點
+        // 17.7.2：選車時就看得到集合時間、校內／校外與地點；18.2：再列出這台車的乘客
         const m = opt.meet;
         const meet = m && (m.time || m.place || m.campus)
             ? el("span", { className: "t-meta t-meet" }, ["集合 " + (m.time || "時間未定") + " · ", campusTag(m), m.place || "地點未定"])
             : null;
-        return el("span", null, ["搭 " + opt.driver + " 的車 Ride with " + opt.driver,
-            el("span", { className: "t-meta", text: money(opt.fare) + " / 趟 ride · 已搭 " + opt.used + "/" + opt.seats }),
+        const pax = passengers || [];
+        return el("span", null, [el("strong", { text: "駕駛：" + opt.driver }), el("span", { className: "en-inline", text: "Ride with " + opt.driver }),
+            el("span", { className: "t-meta t-pax" }, ["乘客（" + opt.used + "/" + opt.seats + "）：", pax.length ? pax.join("、") : "尚無"]),
+            el("span", { className: "t-meta", text: money(opt.fare) + " / 趟 ride" }),
             meet, full ? el("span", { className: "t-meta t-full", text: "已滿 Full" }) : null]);
     }
     if (opt.kind === "drive") {
         return el("span", null, [zh + " " + en, el("span", { className: "t-meta", text: "可載 " + opt.seats + " 人 seats" })]);
     }
     return el("span", { text: zh + " " + en });
-}
-
-function renderSummary(s) {
-    const rows = [];
-    const add = (zh, en, names) => {
-        if (!names.length) return;
-        rows.push(el("li", null, [el("strong", { text: zh + " " + en + "（" + names.length + "）：" }), names.join("、")]));
-    };
-    add("小巴", "Minibus", s.minibus);
-    for (const c of s.cars) add(c.driver + " 的車", "car " + c.passengers.length + "/" + c.seats, c.passengers);
-    add("自己開車", "Driving", s.drive);
-    add("自行前往", "On own", s.self);
-    add("未選擇", "Not chosen", s.undecided);
-    if (!rows.length) return el("p", { className: "muted small", text: "還沒有人選擇 No one yet" });
-    return el("ul", { className: "t-summary" }, rows);
 }
 
 /* ---------- 駕駛：我的開車行程 ---------- */
@@ -754,46 +736,296 @@ async function manageAct(fn, okMessage) {
     }
 }
 
-/* ---------- 安排看板：每天每一段的車輛（車子形狀）、右側列出其他方式與沒去的人 ---------- */
+/* ---------- 安排看板（18.2）：每台車一列「ABC 的車(2/4)：[乘客][乘客][空][空]」 ----------
+ * 乘客的名字是小方塊，可以拖到別台車的空位、「未選擇」、「自行前往」或「小巴」；拖到滿車的乘客身上會互換位置。
+ * 手機也可以「點一下名字 → 再點空位或區塊」移動。所有變更先暫存在畫面上，按「儲存」才一次送到後端
+ * （PUT api/transport/manage/arrange），後端會再檢查座位、路段與權限。 */
 let boardDate = null;
+const pending = new Map();  // "日期id|路段|成員id" → 目的地（"car:車id"、"undecided"、"self"、"minibus"）
+let picked = null;           // 點選模式：{ dateId, leg, mid }
+let drag = null;
+let suppressClick = false;
+
+const POOLS = [["undecided", "未選擇", "is-undecided"], ["self", "自行前往", "is-self"], ["minibus", "小巴", "is-bus"]];
+
+function zipPeople(names, ids) {
+    return names.map((n, i) => ({ id: ids[i], name: n }));
+}
+
+function findLeg(dateId, legKey) {
+    const d = manageData.board.find((x) => x.id === dateId);
+    return d ? d.legs.find((l) => l.leg === legKey) : null;
+}
+
+/* 原本的安排套上尚未儲存的變更，得到畫面上目前的樣子 */
+function workingLeg(dateId, leg) {
+    const groups = new Map();
+    for (const c of leg.cars) groups.set("car:" + c.car_id, zipPeople(c.passengers, c.passenger_ids));
+    groups.set("undecided", zipPeople(leg.undecided, leg.undecided_ids));
+    groups.set("self", zipPeople(leg.self, leg.self_ids));
+    groups.set("minibus", zipPeople(leg.minibus, leg.minibus_ids));
+    const orig = new Map();
+    for (const [loc, arr] of groups) for (const p of arr) orig.set(p.id, loc);
+    for (const [key, loc] of pending) {
+        const [d, lg, mid] = key.split("|");
+        if (Number(d) !== dateId || lg !== leg.leg) continue;
+        const id = Number(mid);
+        const from = orig.get(id);
+        if (from === undefined || from === loc || !groups.has(loc)) { pending.delete(key); continue; }
+        for (const arr of groups.values()) {
+            const i = arr.findIndex((p) => p.id === id);
+            if (i >= 0) { groups.get(loc).push(arr.splice(i, 1)[0]); break; }
+        }
+    }
+    return { groups, orig };
+}
+
+function locOf(groups, mid) {
+    for (const [loc, arr] of groups) if (arr.some((p) => p.id === mid)) return loc;
+    return null;
+}
+
+function carOfLoc(leg, loc) {
+    return loc && loc.startsWith("car:") ? leg.cars.find((c) => "car:" + c.car_id === loc) : null;
+}
+
+/* 移動一個人；target 是另一個人（拖到滿車的乘客身上）時兩人互換 */
+function boardMove(dateId, legKey, mid, loc, swapWith = null) {
+    const leg = findLeg(dateId, legKey);
+    if (!leg) return;
+    const { groups, orig } = workingLeg(dateId, leg);
+    const from = locOf(groups, mid);
+    if (!from || from === loc) return;
+    const set = (id, to) => {
+        const key = dateId + "|" + legKey + "|" + id;
+        if (orig.get(id) === to) pending.delete(key); else pending.set(key, to);
+    };
+    const car = carOfLoc(leg, loc);
+    if (car && car.driver_id === mid) { showToast("駕駛不能當自己車的乘客"); return; }
+    if (swapWith !== null) {
+        const back = carOfLoc(leg, from);
+        if (back && back.driver_id === swapWith) { showToast("駕駛不能當自己車的乘客"); return; }
+        set(mid, loc);
+        set(swapWith, from);
+    } else {
+        if (car && groups.get(loc).length >= car.seats) { showToast(car.driver + " 的車已滿，可以拖到某位乘客身上互換"); return; }
+        if (loc === "minibus" && !leg.minibus_open) { showToast("這一段沒有小巴"); return; }
+        set(mid, loc);
+    }
+    picked = null;
+    renderBoard();
+}
 
 function renderBoard() {
     const box = document.getElementById("board");
     box.replaceChildren();
     if (!manageData.board.length) { box.append(el("p", { className: "muted", text: "請先新增比賽日期。" })); return; }
+    // 先算一次，把已經失效的暫存變更清掉
+    for (const d of manageData.board) for (const leg of d.legs) workingLeg(d.id, leg);
+    box.append(boardSaveBar());
     box.append(dayPager(manageData.board, renderBoardDay, {
-        key: null, current: boardDate, onChange: (d) => { boardDate = d.id; },
+        key: null, current: boardDate, onChange: (d) => { if (boardDate !== d.id) picked = null; boardDate = d.id; },
         label: (d) => {
-            const n = d.legs.reduce((s, l) => s + l.undecided.length, 0);
-            return n ? n + " 人次未選" : "";
+            const changed = [...pending.keys()].filter((k) => Number(k.split("|")[0]) === d.id).length;
+            const n = d.legs.reduce((s, l) => s + workingLeg(d.id, l).groups.get("undecided").length, 0);
+            return [changed ? changed + " 筆未儲存" : "", n ? n + " 人次未選" : ""].filter(Boolean).join("・");
         }
     }));
 }
+
+function boardSaveBar() {
+    const n = pending.size;
+    const bar = el("div", { className: "arr-savebar" + (n ? " has-changes" : "") });
+    if (!n) {
+        bar.append(el("p", { className: "muted small" }, [bi("拖曳乘客的名字到別台車的空位或下方區塊；手機可以先點名字再點目的地。改完按「儲存」。",
+            "Drag names to rearrange, then Save.")]));
+        return bar;
+    }
+    const reset = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "還原 Undo all" });
+    reset.addEventListener("click", () => { pending.clear(); picked = null; renderBoard(); });
+    const save = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "儲存 Save" });
+    save.addEventListener("click", () => saveBoard(save));
+    bar.append(el("p", { className: "arr-savebar-text" }, [el("strong", { text: "有 " + n + " 筆變更還沒儲存" }),
+        el("span", { className: "en-inline", text: n + " unsaved" })]), el("div", { className: "arr-savebar-btns" }, [reset, save]));
+    return bar;
+}
+
+async function saveBoard(btn) {
+    const byDate = new Map();
+    for (const [key, loc] of pending) {
+        const [d, leg, mid] = key.split("|");
+        const move = loc.startsWith("car:") ? { member_id: Number(mid), leg, kind: "car", car_id: Number(loc.slice(4)) }
+            : { member_id: Number(mid), leg, kind: loc === "undecided" ? null : loc, car_id: null };
+        if (!byDate.has(d)) byDate.set(d, []);
+        byDate.get(d).push(move);
+    }
+    btn.disabled = true;
+    let saved = 0;
+    for (const [d, moves] of byDate) {
+        try {
+            const r = await Api.put("api/transport/manage/arrange", { date_id: Number(d), moves });
+            saved += r.changed;
+            for (const key of [...pending.keys()]) if (key.startsWith(d + "|")) pending.delete(key);
+        } catch (error) {
+            const day = manageData.board.find((x) => String(x.id) === d);
+            showToast((day ? formatDay(day.day) + "：" : "") + error.message);
+            await loadManage();
+            return;
+        }
+    }
+    showToast("已儲存 " + saved + " 筆變更，已通知相關的人 Saved");
+    await loadManage();
+}
+
+window.addEventListener("beforeunload", (e) => {
+    if (pending.size) { e.preventDefault(); e.returnValue = ""; }
+});
 
 function renderBoardDay(d) {
     const labels = manageData.labels;
     const main = el("div", { className: "board-main" });
     if (!d.legs.length) main.append(el("p", { className: "muted", text: "這天沒有人需要交通。" }));
     for (const leg of d.legs) {
-        const cars = el("div", { className: "car-row" }, leg.cars.map((c) => carShape(c, manageData.meet_legs.includes(leg.leg))));
-        if (!leg.cars.length) cars.append(el("p", { className: "muted small", text: "這一段沒有開放的車" }));
-        const side = el("div", { className: "leg-side" }, [
-            manageData.settings.bus_enabled || leg.minibus.length ? sideList("小巴", leg.minibus, "is-bus") : null,
-            sideList("自行前往", leg.self, "is-self"),
-            sideList("未選擇", leg.undecided, "is-undecided")
-        ]);
+        const { groups, orig } = workingLeg(d.id, leg);
+        const showMeet = manageData.meet_legs.includes(leg.leg);
+        const chip = (p, loc) => arrChip(d.id, leg.leg, p, loc, orig.get(p.id) !== loc);
+        const rows = el("div", { className: "arr-cars" });
+        for (const c of leg.cars) {
+            const loc = "car:" + c.car_id;
+            const pax = groups.get(loc);
+            const slots = el("div", { className: "arr-slots" }, pax.map((p) => chip(p, loc)));
+            for (let i = pax.length; i < c.seats; i++) slots.append(dropButton(d.id, leg.leg, loc, "空位", "arr-empty"));
+            const over = pax.length > c.seats;
+            rows.append(el("div", { className: "arr-car" + (c.driving ? "" : " is-warn") + (over ? " is-over" : ""),
+                dataset: { drop: loc, date: String(d.id), leg: leg.leg } }, [
+                el("p", { className: "arr-car-head" }, [el("strong", { text: c.driver + " 的車" }),
+                    el("span", { className: "arr-cap", text: "(" + pax.length + "/" + c.seats + ")" }), "："]),
+                slots,
+                showMeet ? carMeet(c.meet) : null,
+                c.driving ? null : el("p", { className: "car-warn", text: "⚠ 駕駛這段沒有選自己開車" })
+            ]));
+        }
+        if (!leg.cars.length) rows.append(el("p", { className: "muted small", text: "這一段沒有開放的車" }));
+        const pools = el("div", { className: "arr-pools" });
+        for (const [loc, title, cls] of POOLS) {
+            const people = groups.get(loc);
+            if (loc === "minibus" && !leg.minibus_open && !people.length) continue;
+            pools.append(el("div", { className: "arr-pool " + cls, dataset: { drop: loc, date: String(d.id), leg: leg.leg } }, [
+                el("p", { className: "side-group-title", text: title + "（" + people.length + "）" }),
+                el("div", { className: "arr-slots" }, [...people.map((p) => chip(p, loc)),
+                    dropButton(d.id, leg.leg, loc, "移到這裡", "arr-here")])
+            ]));
+        }
         main.append(el("section", { className: "board-leg" }, [
-            el("h3", { className: "board-leg-title", text: labels[leg.leg].zh }),
-            el("div", { className: "board-leg-body" }, [cars, side])
-        ]));
+            el("h3", { className: "board-leg-title", text: labels[leg.leg].zh }), rows, pools]));
     }
     const aside = el("aside", { className: "board-aside" }, [
         el("p", { className: "board-count" }, ["出賽球員 ", el("strong", { text: String(d.players) }), " 人",
             d.staff ? el("span", { className: "muted", text: " · " + roleBreakdown(d.staff_roles || []) }) : null]),
         sideList("當天沒有去", d.not_going, "is-absent")
     ]);
-    return el("div", { className: "board-day" }, [main, aside]);
+    return el("div", { className: "board-day" + (picked ? " is-picking" : "") }, [main, aside]);
 }
+
+/* 空位與「移到這裡」：點選模式的目的地（拖曳時整個區塊都可以放） */
+function dropButton(dateId, legKey, loc, text, cls) {
+    const b = el("button", { type: "button", className: "arr-drop " + cls, text, "aria-label": text });
+    b.addEventListener("click", () => {
+        if (!picked) { showToast("先點一位乘客的名字，再點這裡"); return; }
+        if (picked.dateId !== dateId || picked.leg !== legKey) { showToast("只能在同一段之間移動"); return; }
+        boardMove(dateId, legKey, picked.mid, loc);
+    });
+    return b;
+}
+
+function arrChip(dateId, legKey, p, loc, moved) {
+    const isPicked = picked && picked.mid === p.id && picked.dateId === dateId && picked.leg === legKey;
+    const b = el("button", { type: "button", className: "arr-chip" + (moved ? " is-moved" : "") + (isPicked ? " is-picked" : ""),
+        text: p.name, title: moved ? "尚未儲存的變更" : "拖曳或點選來移動", "aria-pressed": String(Boolean(isPicked)),
+        dataset: { mid: String(p.id), date: String(dateId), leg: legKey, loc } });
+    b.addEventListener("pointerdown", (e) => startDrag(e, b));
+    b.addEventListener("click", () => {
+        if (suppressClick) { suppressClick = false; return; }
+        if (picked && !isPicked && picked.dateId === dateId && picked.leg === legKey && loc.startsWith("car:")) {
+            // 已選了一個人，再點另一台車上的乘客：兩人互換
+            if (locOfPicked() !== loc) { boardMove(dateId, legKey, picked.mid, loc, p.id); return; }
+        }
+        picked = isPicked ? null : { dateId, leg: legKey, mid: p.id };
+        renderBoard();
+    });
+    return b;
+}
+
+function locOfPicked() {
+    const leg = picked && findLeg(picked.dateId, picked.leg);
+    return leg ? locOf(workingLeg(picked.dateId, leg).groups, picked.mid) : null;
+}
+
+/* 拖曳：用 Pointer Events，滑鼠、觸控、觸控筆都適用 */
+function startDrag(e, chip) {
+    if (e.button !== 0) return;
+    drag = { chip, id: e.pointerId, x0: e.clientX, y0: e.clientY, ghost: null, over: null,
+        info: { dateId: Number(chip.dataset.date), leg: chip.dataset.leg, mid: Number(chip.dataset.mid), loc: chip.dataset.loc } };
+    try { chip.setPointerCapture(e.pointerId); } catch { /* 忽略 */ }
+}
+
+function dropTargetAt(x, y, d = drag) {
+    const hit = document.elementFromPoint(x, y);
+    if (!hit) return null;
+    const person = hit.closest(".arr-chip");
+    const zone = hit.closest("[data-drop]");
+    if (!zone || Number(zone.dataset.date) !== d.info.dateId || zone.dataset.leg !== d.info.leg) return null;
+    if (zone.dataset.drop === d.info.loc) return null;
+    return { zone, person: person && person !== d.chip && zone.contains(person) ? person : null };
+}
+
+document.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.ghost) {
+        if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
+        drag.ghost = el("span", { className: "arr-ghost", text: drag.chip.textContent, "aria-hidden": "true" });
+        document.body.append(drag.ghost);
+        drag.chip.classList.add("is-dragging");
+        document.body.classList.add("is-dragging-chip");
+    }
+    drag.ghost.style.left = e.clientX + "px";
+    drag.ghost.style.top = e.clientY + "px";
+    const t = dropTargetAt(e.clientX, e.clientY);
+    if (drag.over && drag.over !== t?.zone) drag.over.classList.remove("is-over-target");
+    drag.over = t ? t.zone : null;
+    if (drag.over) drag.over.classList.add("is-over-target");
+    // 拖到畫面上下邊緣時自動捲動
+    if (e.clientY < 48) window.scrollBy(0, -14);
+    else if (e.clientY > window.innerHeight - 48) window.scrollBy(0, 14);
+});
+
+function endDrag(e, drop) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    if (!d.ghost) return;  // 沒有移動：當作一般點擊
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 0);
+    d.ghost.remove();
+    d.chip.classList.remove("is-dragging");
+    document.body.classList.remove("is-dragging-chip");
+    if (d.over) d.over.classList.remove("is-over-target");
+    if (!drop) return;
+    const t = dropTargetAt(e.clientX, e.clientY, d);
+    if (!t) return;
+    const loc = t.zone.dataset.drop;
+    const leg = findLeg(d.info.dateId, d.info.leg);
+    const car = carOfLoc(leg, loc);
+    // 拖到滿車的乘客身上：互換
+    const full = car && workingLeg(d.info.dateId, leg).groups.get(loc).length >= car.seats;
+    boardMove(d.info.dateId, d.info.leg, d.info.mid, loc, full && t.person ? Number(t.person.dataset.mid) : null);
+}
+
+document.addEventListener("pointerup", (e) => endDrag(e, true));
+document.addEventListener("pointercancel", (e) => endDrag(e, false));
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && picked) { picked = null; renderBoard(); }
+});
 
 function sideList(title, names, cls) {
     return el("div", { className: "side-group " + cls }, [
@@ -802,19 +1034,20 @@ function sideList(title, names, cls) {
     ]);
 }
 
-/* 車子形狀：車頂、駕駛座與乘客座位，空位顯示虛線 */
-function carShape(c, showMeet) {
+/* 車子形狀：車頂、駕駛座與乘客座位，空位顯示虛線（18.2 起用在成員的交通頁） */
+function carShape(c, showMeet, opts = {}) {
     const seats = el("div", { className: "car-seats" });
-    seats.append(el("span", { className: "seat is-driver" + (c.driving ? "" : " is-warn"), title: c.driving ? "駕駛" : "駕駛這段沒有選自己開車" },
+    const mark = (n) => (opts.me && n === opts.me ? " is-me" : "");
+    seats.append(el("span", { className: "seat is-driver" + (c.driving ? "" : " is-warn") + mark(c.driver), title: c.driving ? "駕駛" : "駕駛這段沒有選自己開車" },
         [el("span", { className: "seat-k", text: "駕駛" }), c.driver]));
-    for (const p of c.passengers) seats.append(el("span", { className: "seat", text: p }));
+    for (const p of c.passengers) seats.append(el("span", { className: "seat" + mark(p), text: p }));
     for (let i = c.passengers.length; i < c.seats; i++) seats.append(el("span", { className: "seat is-empty", text: "空位" }));
     return el("div", { className: "car-shape" + (c.driving ? "" : " is-warn") }, [
         el("div", { className: "car-roof", "aria-hidden": "true" }),
         el("div", { className: "car-body" }, [
             el("p", { className: "car-title" }, [c.driver + " 的車", el("span", { className: "car-cap", text: c.passengers.length + "/" + c.seats })]),
             seats,
-            showMeet ? carMeet(c.meet) : null,
+            showMeet ? carMeet(c.meet, opts.emptyMeet) : null,
             c.driving ? null : el("p", { className: "car-warn", text: "⚠ 駕駛這段沒有選自己開車" })
         ]),
         el("div", { className: "car-wheels", "aria-hidden": "true" }, [el("span"), el("span")])
@@ -822,9 +1055,9 @@ function carShape(c, showMeet) {
 }
 
 /* 車子底下的集合資訊（17.2）：時間、地點各一行，各自用小方塊包起來 */
-function carMeet(meet) {
+function carMeet(meet, emptyText) {
     if (!meet || !(meet.time || meet.place || meet.map_url || meet.campus)) {
-        return el("div", { className: "car-meet" }, [el("p", { className: "meet-chip is-empty", text: "尚未設定集合" })]);
+        return el("div", { className: "car-meet" }, [el("p", { className: "meet-chip is-empty", text: emptyText || "尚未設定集合" })]);
     }
     const map = mapLink(meet.map_url, "📍 導航");
     return el("div", { className: "car-meet" }, [

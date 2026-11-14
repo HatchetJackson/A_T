@@ -74,7 +74,7 @@ def test_push_flow(admin, sent):
     assert cs["PU_A"].put("/api/push/preview", json={"preview": True}).status_code == 200
     sent.clear()
     cs["PU_Pres"].post("/api/messages", json={"recipient_id": ids["PU_A"], "body": "PU私訊內容"})
-    assert len(sent) == 1 and "PU私訊內容" in sent[0][1]["body"] and sent[0][1]["url"] == "messages.html"
+    assert len(sent) == 1 and "PU私訊內容" in sent[0][1]["body"] and sent[0][1]["url"] == "messages.html?box=messages"
 
     # 同一台裝置換 B 登入 → claim 解除 A 的綁定
     assert cs["PU_B"].post("/api/push/claim", json={"endpoint": sub("a1")["endpoint"]}).json() == {"mine": False}

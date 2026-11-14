@@ -19,7 +19,7 @@ from . import transport as tp
 from .db import (LEGS, Car, CarLeg, CarMeet, CompetitionDate, DriverApplication, Member, MinibusDay,
                  TransportExtra, TransportExtraShare,
                  MatchInfo, MinibusLeg, TransportChoice, get_db)
-from .schemas import (BusPaidUpdate, PaidFlag, TransportExtraIn, CarCreate, CarUpdate, DriverApply, ManagedChoice, MeetIn, MeetNotifyIn, MyCarUpdate,
+from .schemas import (ArrangeIn, BusPaidUpdate, PaidFlag, TransportExtraIn, CarCreate, CarUpdate, DriverApply, ManagedChoice, MeetIn, MeetNotifyIn, MyCarUpdate,
                       MinibusUpdate, TransportChoiceIn, TransportSettings)
 from .security import current_member, current_transport_fee_viewer, current_transport_manager, perms_of
 
@@ -263,8 +263,9 @@ def set_car_legs(db: Session, car: Car, wanted: set, actor: str):
 
 
 def apply_choice(db: Session, member_id: int, date_id: int, leg: str, kind: str, car_id: int | None,
-                 actor: str = ""):
-    """寫入一筆交通選擇；成員與管理者共用同一套檢查，並寫入變更紀錄。"""
+                 actor: str = "", *, check_seats: bool = True, commit: bool = True):
+    """寫入一筆交通選擇；成員與管理者共用同一套檢查，並寫入變更紀錄。
+    check_seats=False、commit=False：給看板一次儲存多筆用，全部寫完再一起檢查座位（互換位置時不會卡住）。"""
     if leg not in tp.required_legs(db).get(member_id, {}).get(date_id, []):
         raise HTTPException(status_code=422, detail="這一段不需要交通（請先確認出席資料） / This leg is not needed")
     current = db.scalar(select(TransportChoice).where(
@@ -279,7 +280,7 @@ def apply_choice(db: Session, member_id: int, date_id: int, leg: str, kind: str,
             raise HTTPException(status_code=422, detail="這一段沒有小巴 / No minibus for this leg")
         # 鎖住當天的小巴設定，避免同時搶最後名額
         bus = db.scalar(select(MinibusDay).where(MinibusDay.date_id == date_id).with_for_update())
-        if bus and bus.capacity:
+        if check_seats and bus and bus.capacity:
             used = db.scalar(select(func.count()).select_from(TransportChoice).where(
                 TransportChoice.date_id == date_id, TransportChoice.leg == leg,
                 TransportChoice.kind == "minibus", TransportChoice.member_id != member_id))
@@ -296,6 +297,7 @@ def apply_choice(db: Session, member_id: int, date_id: int, leg: str, kind: str,
         if kind == "car":
             if car.driver_id == member_id:
                 raise HTTPException(status_code=422, detail="請選「自己開車」 / Choose Drive myself")
+        if kind == "car" and check_seats:
             used = db.scalar(select(func.count()).select_from(TransportChoice).where(
                 TransportChoice.car_id == car.id, TransportChoice.date_id == date_id,
                 TransportChoice.leg == leg, TransportChoice.kind == "car",
@@ -310,6 +312,8 @@ def apply_choice(db: Session, member_id: int, date_id: int, leg: str, kind: str,
         db.add(TransportChoice(member_id=member_id, date_id=date_id, leg=leg, kind=kind, car_id=car_id))
     db.flush()
     log_choice(db, member_id, date_id, leg, before, actor, before_kind, before_car)
+    if not commit:
+        return
     try:
         db.commit()
     except IntegrityError:
@@ -447,10 +451,11 @@ def notify_meet(body: MeetNotifyIn, member: Member = Depends(current_member), db
         raise HTTPException(status_code=409, detail="這一段還沒有乘客 / No passengers yet")
     label = tp.leg_labels(sv.settings(db).origin_name)[body.leg]["zh"]
     where = {"in": "校內 ", "out": "校外 "}.get(m.campus, "")
-    text = (f"【集合】{nt.day_text(db, body.date_id)} {label}，搭 {member.name} 的車："
-            f"{m.time or '時間未定'} 在 {where}{m.place or '地點未定'} 集合。 "
-            f"Meet at {m.place or 'TBD'} at {m.time or 'TBD'}."
-            + (f"\n導航 Map：{m.map_url}" if m.map_url else ""))
+    text = "\n".join([f"【集合】{nt.day_text(db, body.date_id)} {label}",
+                      f"駕駛：{member.name}",
+                      f"集合時間：{m.time or '未定'}",
+                      f"集合地點：{where}{m.place or '未定'}"]
+                     + ([f"導航 Map：{m.map_url}"] if m.map_url else []))
     for pid in pax:
         nt.send(db, pid, text, sender=member.name, kind="direct", sender_member_id=member.id,
                 sender_role="駕駛", as_role="乘客", category="meet")
@@ -618,21 +623,32 @@ def arrangement_board(db: Session, choices, req, names) -> list:
                 continue
             here = [c for c in choices if c.date_id == d.id and c.leg == leg]
             chosen = {c.member_id for c in here}
+
+            def people(ids):
+                """名字與 id 依名字排序後分成兩個對應的串列（18.2：看板拖曳需要 id）。"""
+                pairs = sorted((names[i], i) for i in ids)
+                return [n for n, _ in pairs], [i for _, i in pairs]
+
             leg_cars = []
             for cid in sorted(open_cars):
                 car = cars[cid]
+                pax, pax_ids = people([c.member_id for c in here if c.kind == "car" and c.car_id == cid])
                 leg_cars.append({
-                    "car_id": cid, "driver": names[car.driver_id], "seats": car.seats,
+                    "car_id": cid, "driver": names[car.driver_id], "driver_id": car.driver_id, "seats": car.seats,
                     # 和駕駛自己的頁面同一規則：駕駛本人不需要這段（例如接送駕駛專程來載）也算在開（17.4 修正）
                     "driving": leg not in req.get(car.driver_id, {}).get(d.id, [])
                     or any(c.kind == "drive" and c.car_id == cid for c in here),
-                    "passengers": sorted(names[c.member_id] for c in here if c.kind == "car" and c.car_id == cid),
+                    "passengers": pax, "passenger_ids": pax_ids,
                     "meet": meets.get((cid, d.id, leg)),
                 })
+            bus, bus_ids = people([c.member_id for c in here if c.kind == "minibus"])
+            own, own_ids = people([c.member_id for c in here if c.kind == "self"])
+            und, und_ids = people([m for m in riders if m not in chosen])
             legs.append({"leg": leg, "cars": leg_cars,
-                         "minibus": sorted(names[c.member_id] for c in here if c.kind == "minibus"),
-                         "self": sorted(names[c.member_id] for c in here if c.kind == "self"),
-                         "undecided": sorted(names[m] for m in riders if m not in chosen)})
+                         "minibus_open": db.scalar(select(MinibusLeg.id).where(
+                             MinibusLeg.date_id == d.id, MinibusLeg.leg == leg)) is not None,
+                         "minibus": bus, "minibus_ids": bus_ids, "self": own, "self_ids": own_ids,
+                         "undecided": und, "undecided_ids": und_ids})
         out.append({"id": d.id, "day": d.day.isoformat(), "legs": legs, "not_going": tp.not_going_names(db, d.id),
                     **tp.players_count(db, d.id)})
     return out
@@ -654,26 +670,89 @@ def member_view(member_id: int, db: Session = Depends(get_db)):
     return build_view(db, m)
 
 
+def clear_choice(db: Session, member_id: int, date_id: int, leg: str, actor: str):
+    """清除某人某一段的選擇（改回「未選擇」），並寫入變更紀錄。"""
+    current = db.scalar(select(TransportChoice).where(TransportChoice.member_id == member_id,
+                                                      TransportChoice.date_id == date_id,
+                                                      TransportChoice.leg == leg))
+    before = choice_text(db, current)
+    bk, bc = (current.kind, current.car_id) if current else (None, None)
+    db.execute(delete(TransportChoice).where(TransportChoice.member_id == member_id,
+                                             TransportChoice.date_id == date_id,
+                                             TransportChoice.leg == leg))
+    db.flush()
+    log_choice(db, member_id, date_id, leg, before, actor, bk, bc)
+
+
 @manage.put("/choice")
 def manage_choice(body: ManagedChoice, request: Request, db: Session = Depends(get_db)):
     if db.get(Member, body.member_id) is None:
         raise HTTPException(status_code=404, detail="找不到成員")
     actor = hs.actor_of(request, db) + "（代改）"
     if body.kind is None:
-        current = db.scalar(select(TransportChoice).where(TransportChoice.member_id == body.member_id,
-                                                          TransportChoice.date_id == body.date_id,
-                                                          TransportChoice.leg == body.leg))
-        before = choice_text(db, current)
-        bk, bc = (current.kind, current.car_id) if current else (None, None)
-        db.execute(delete(TransportChoice).where(TransportChoice.member_id == body.member_id,
-                                                 TransportChoice.date_id == body.date_id,
-                                                 TransportChoice.leg == body.leg))
-        db.flush()
-        log_choice(db, body.member_id, body.date_id, body.leg, before, actor, bk, bc)
+        clear_choice(db, body.member_id, body.date_id, body.leg, actor)
         db.commit()
         return {"ok": True}
     apply_choice(db, body.member_id, body.date_id, body.leg, body.kind, body.car_id, actor=actor)
     return {"ok": True}
+
+
+@manage.put("/arrange")
+def manage_arrange(body: ArrangeIn, request: Request, db: Session = Depends(get_db)):
+    """交通安排看板（18.2）：拖曳後按「儲存」，一次寫入同一天的多筆變更。
+    全部寫完才檢查座位與小巴名額（兩個人互換車時不會因為中途暫時超過而失敗）；任何一筆不合法就全部取消。
+    被調整的人會收到通知，駕駛照常收到上下車通知。"""
+    actor = hs.actor_of(request, db) + "（看板調整）"
+    moves = {(m.member_id, m.leg): m for m in body.moves}  # 同一人同一段以最後一筆為準
+    label = tp.leg_labels(sv.settings(db).origin_name)
+    changed = []
+    try:
+        for (mid, leg), mv in moves.items():
+            if db.get(Member, mid) is None:
+                raise HTTPException(status_code=404, detail="找不到成員 / Member not found")
+            current = db.scalar(select(TransportChoice).where(
+                TransportChoice.member_id == mid, TransportChoice.date_id == body.date_id, TransportChoice.leg == leg))
+            if current and current.kind == "drive":
+                raise HTTPException(status_code=422, detail="駕駛自己開車的路段不能在看板上移動 / Drivers can't be moved")
+            car_id = mv.car_id if mv.kind == "car" else None
+            if (current.kind if current else None) == mv.kind and (current.car_id if current else None) == car_id:
+                continue  # 沒有變
+            if mv.kind is None:
+                clear_choice(db, mid, body.date_id, leg, actor)
+            else:
+                apply_choice(db, mid, body.date_id, leg, mv.kind, car_id, actor=actor, check_seats=False, commit=False)
+            changed.append((mid, leg))
+        # 全部寫完後檢查座位與小巴名額
+        for leg in {lg for _, lg in changed}:
+            for car_id, n in db.execute(select(TransportChoice.car_id, func.count()).where(
+                    TransportChoice.date_id == body.date_id, TransportChoice.leg == leg,
+                    TransportChoice.kind == "car").group_by(TransportChoice.car_id)).all():
+                car = db.get(Car, car_id)
+                if car and n > car.seats:
+                    raise HTTPException(status_code=409, detail=(
+                        f"{db.get(Member, car.driver_id).name} 的車在「{label[leg]['zh']}」超過座位數"
+                        f"（{n}/{car.seats}） / Car is over capacity"))
+            bus = db.scalar(select(MinibusDay).where(MinibusDay.date_id == body.date_id))
+            if bus and bus.capacity:
+                used = db.scalar(select(func.count()).select_from(TransportChoice).where(
+                    TransportChoice.date_id == body.date_id, TransportChoice.leg == leg,
+                    TransportChoice.kind == "minibus"))
+                if used > bus.capacity:
+                    raise HTTPException(status_code=409, detail=f"小巴在「{label[leg]['zh']}」超過名額 / Minibus is full")
+        # 通知被調整的人
+        for mid, leg in changed:
+            after = db.scalar(select(TransportChoice).where(
+                TransportChoice.member_id == mid, TransportChoice.date_id == body.date_id, TransportChoice.leg == leg))
+            nt.send(db, mid, f"【交通安排】交通負責人把你 {nt.day_text(db, body.date_id)} {label[leg]['zh']} 的交通"
+                             f"改為：{choice_text(db, after)}。", as_role="乘客" if after and after.kind == "car" else "")
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="安排衝突，請重新整理 / Conflict, please refresh")
+    return {"ok": True, "changed": len(changed)}
 
 
 @manage.put("/settings")

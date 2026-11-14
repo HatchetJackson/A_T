@@ -188,6 +188,19 @@ class ManagedChoice(BaseModel):
     car_id: int | None = None
 
 
+class ArrangeMove(BaseModel):
+    member_id: int
+    leg: Leg
+    kind: Literal["minibus", "car", "self"] | None = None  # None：移回「未選擇」；看板不能替人選「自己開車」
+    car_id: int | None = None
+
+
+class ArrangeIn(BaseModel):
+    """交通安排看板一次儲存（18.2）：同一天多筆拖曳變更。"""
+    date_id: int
+    moves: list[ArrangeMove] = Field(min_length=1, max_length=200)
+
+
 class TransportSettings(BaseModel):
     origin_name: str = Field(min_length=1, max_length=30)
     transport_locked: bool = False
