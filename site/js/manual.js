@@ -111,6 +111,7 @@ const GUIDES = {
                 ["訂完房、名單確定後切到「鎖定名單」，成員就不能再改出席或自己換房。", "Lock the list when booking is final."]] },
             { icon: "🛏", name: ["房型、房間與分配", "Rooms and assignments"], where: ["住宿管理 → 房型／每日房間與出席", "Lodging admin"], steps: [
                 ["先新增房型（名稱、可住人數、每晚房價），再到「每日房間與出席」一天一天新增房間。", "Add room types, then add rooms day by day."],
+                ["房間會自動命名為「雙人房 1」「雙人房 2」…。拿到房號後，在「房間名稱」的「新名稱」填入（例如 201）按儲存，每一晚的同名房間會一起改；只改某一晚的話，在房間卡片按 ✎ 並取消勾選「其他晚上一起改」。", "Rename rooms (e.g. to 201) in “Room names”; all nights change together, or use ✎ on one room."],
                 ["每間房可以「放入」當晚一起訂的人，可同時放入他其他晚上的同一間；勾「保留」後，其他人不能自己選入或離開。", "Assign people (optionally on all nights) and reserve rooms."]],
               tips: [["每天的卡片也有出賽球員人數、未填寫名單與尚未選房的人，方便提醒。", "Each day shows players, who hasn’t answered, and who has no room."]],
               warn: [["有人臨時從一起訂改成不去、但已付了錢：在那間房點開「加入假人」，假人會占一個床位，房內其他人每人分攤不變；選「誰付」可把這個床位的費用算在他身上（例如原本那個人），不選就由代墊人吸收。", "Use a placeholder to keep a bed paid for when someone drops out."],

@@ -10,11 +10,13 @@ from . import services as sv
 from . import history as hs
 from . import schedule
 from . import transport as tp
-from .db import (uses_lodging, PushSubscription, Assignment, Attendance, Car, CarLeg, CarMeet, CompetitionDate, MatchInfo, Member,
+from .db import (uses_lodging, ChangeLog, Message, PushSubscription, Assignment, Attendance, Car, CarLeg, CarMeet, CompetitionDate, MatchInfo, Member,
                  LodgingCharge, LodgingSponsor, MinibusDay, TransportExtra, TransportExtraShare, MinibusLeg, Room, RoomPlaceholder, RoomType, TransportChoice, DriverApplication, get_db)
 from .schemas import (DateDeleteIn, DateRangeCreate, MemberBulkCreate, MemberCreate, RoomsCreate,
                       RoomTypeCreate, RoomTypePrice, SettingsUpdate, PositionsUpdate,
-                      AssignMember, PlaceholderIn, PlaceholderUpdate, ReserveRoom, RoleUpdate)
+                      AssignMember, PlaceholderIn, PlaceholderUpdate, ReserveRoom, RoleUpdate,
+                      MemberRename, RoomLabelUpdate, RoomLabelsBatch)
+from . import notify as nt
 from .security import current_admin, current_lodging_manager, generate_code, hash_code
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(current_admin)])
@@ -162,6 +164,30 @@ def reset_code(member_id: int, db: Session = Depends(get_db)):
     return {"created": [{"id": m.id, "name": m.name, "code": code}]}
 
 
+@router.put("/members/{member_id}/name")
+def rename_member(member_id: int, body: MemberRename, db: Session = Depends(get_db)):
+    """修改名字（18.2.1）。其他資料（權限、出席、房間、交通、付款、個人碼）都以成員 id 關聯，改名後全部沿用。
+    變更紀錄與訊息上的署名一起更新成新名字，方便查詢；訊息內文是當時寫好的文字，不改。"""
+    m = db.get(Member, member_id)
+    if m is None:
+        raise HTTPException(status_code=404, detail="找不到成員")
+    old = m.name
+    if body.name == old:
+        return {"ok": True, "name": old}
+    if db.scalar(select(Member.id).where(Member.name == body.name, Member.id != member_id)) is not None:
+        raise HTTPException(status_code=409, detail="這個名字已經有人使用")
+    m.name = body.name
+    db.execute(update(ChangeLog).where(ChangeLog.member_id == member_id).values(member_name=body.name))
+    db.execute(update(Message).where(Message.sender_member_id == member_id, Message.sender == old).values(sender=body.name))
+    nt.send(db, member_id, f"管理員已把你在系統中的名字從「{old}」改為「{body.name}」，登入時請選新的名字；個人碼不變。")
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="這個名字已經有人使用")
+    return {"ok": True, "name": body.name}
+
+
 @router.delete("/members/{member_id}")
 def delete_member(member_id: int, db: Session = Depends(get_db)):
     db.execute(delete(Assignment).where(Assignment.member_id == member_id))
@@ -257,10 +283,67 @@ def add_rooms(body: RoomsCreate, db: Session = Depends(get_db)):
         raise HTTPException(status_code=422, detail="這天隔天沒有比賽，不需要安排住宿")
     n = db.scalar(select(func.count()).select_from(Room).where(
         Room.date_id == body.date_id, Room.room_type_id == t.id))
-    for i in range(body.count):
-        db.add(Room(date_id=body.date_id, room_type_id=t.id, label=f"{t.name} {n + i + 1}"))
+    used = set(db.scalars(select(Room.label).where(Room.date_id == body.date_id)))
+    for _ in range(body.count):
+        n += 1
+        while f"{t.name} {n}" in used:  # 18.2.1：房間可以改名，跳過這晚已經有的名稱
+            n += 1
+        used.add(f"{t.name} {n}")
+        db.add(Room(date_id=body.date_id, room_type_id=t.id, label=f"{t.name} {n}"))
     db.commit()
     return {"ok": True}
+
+
+def _check_label_conflicts(db: Session):
+    """同一晚不能有兩間同名的房間；有的話整批取消。"""
+    dup = db.execute(select(Room.date_id, Room.label).group_by(Room.date_id, Room.label)
+                     .having(func.count() > 1).limit(1)).first()
+    if dup:
+        d = db.get(CompetitionDate, dup[0])
+        db.rollback()
+        raise HTTPException(status_code=409, detail=(
+            f"{d.day.month}/{d.day.day} 已經有名為「{dup[1]}」的房間，同一晚的房間名稱不能重複" if d else "房間名稱重複"))
+
+
+@lodging.put("/rooms/{room_id}/label")
+def rename_room(room_id: int, body: RoomLabelUpdate, db: Session = Depends(get_db)):
+    """修改房間名稱（18.2.1）。apply_all：其他晚上同名的房間一起改（和「同時放入其他晚上」用同一個對應規則）。"""
+    room = db.get(Room, room_id)
+    if room is None:
+        raise HTTPException(status_code=404, detail="找不到房間")
+    targets = _same_label_rooms(db, room) if body.apply_all else [room]
+    for r in targets:
+        r.label = body.label
+    db.flush()
+    _check_label_conflicts(db)
+    db.commit()
+    return {"ok": True, "changed": len(targets)}
+
+
+@lodging.put("/room-labels")
+def rename_room_labels(body: RoomLabelsBatch, db: Session = Depends(get_db)):
+    """一次修改多個房間名稱，每個名稱的所有晚上一起改（例如「雙人房 1」→「201」）。
+    全部改完才檢查是否重複，所以「201」「202」互換也可以。"""
+    olds = [r.old for r in body.renames]
+    if len(set(olds)) != len(olds):
+        raise HTTPException(status_code=422, detail="同一個房間名稱出現兩次")
+    rooms = {}
+    for r in body.renames:
+        found = list(db.scalars(select(Room).where(Room.label == r.old)))
+        if not found:
+            raise HTTPException(status_code=404, detail=f"找不到名為「{r.old}」的房間，請重新整理")
+        rooms[r.old] = found
+    changed = 0
+    for r in body.renames:
+        if r.new == r.old:
+            continue
+        for room in rooms[r.old]:
+            room.label = r.new
+            changed += 1
+    db.flush()
+    _check_label_conflicts(db)
+    db.commit()
+    return {"ok": True, "changed": changed}
 
 
 @lodging.delete("/rooms/{room_id}")

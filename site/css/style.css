@@ -909,3 +909,10 @@ body.is-dragging-chip { cursor: grabbing; user-select: none; -webkit-user-select
 .seat.is-driver.is-me { outline-color: #ffb37a; }
 .t-change > summary { cursor: pointer; font-weight: 700; color: var(--brand); margin: 4px 0; }
 .t-pax { color: var(--ink, #3b2a20); }
+
+/* 18.2.1：修改成員名字、房間名稱 */
+.name-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.name-input { width: 9rem; }
+.label-input { width: 8rem; max-width: 100%; }
+.room-rename { display: grid; gap: 4px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.form-actions { margin-top: 8px; display: flex; justify-content: flex-end; }

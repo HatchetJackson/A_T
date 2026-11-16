@@ -56,6 +56,7 @@ async function refresh() {
     document.getElementById("adminLogoutBtn").hidden = !fullAdmin;
     renderSettings();
     renderTypes();
+    renderRoomLabels();
     renderDayPanels();
     if (fullAdmin) {
         renderDates();
@@ -244,7 +245,7 @@ function renderMembers() {
     tbody.replaceChildren();
     for (const m of state.members) {
         tbody.append(el("tr", null, [
-            el("td", { text: m.name }),
+            nameCell(m),
             el("td", null, [roleSelect(m)]),
             el("td", { text: m.submitted ? "✓" : "—" }),
             el("td", null, [positionControls(m)]),
@@ -274,6 +275,39 @@ document.getElementById("memberForm").addEventListener("submit", async (event) =
     const r = await act(() => Api.post("api/admin/members/bulk", { names }));
     if (r) { box.value = ""; showCodes(r.created, r.skipped); }
 });
+
+/* 18.2.1：修改名字。權限、出席、住宿、交通都以成員 id 關聯，改名後全部沿用 */
+function nameCell(m) {
+    const td = el("td", { className: "name-cell" });
+    const show = () => {
+        const edit = el("button", { type: "button", className: "chip-x", text: "✎", title: "修改名字", "aria-label": "修改 " + m.name + " 的名字" });
+        edit.addEventListener("click", editing);
+        td.replaceChildren(m.name + " ", edit);
+    };
+    const editing = () => {
+        const input = el("input", { value: m.name, maxLength: 30, className: "name-input", "aria-label": "新的名字" });
+        const save = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "儲存" });
+        const cancel = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "取消" });
+        const submit = async () => {
+            const name = input.value.trim();
+            if (!name) { showToast("名字不可空白"); return; }
+            if (name === m.name) { show(); return; }
+            if (!confirm("把「" + m.name + "」改名為「" + name + "」？\n他的權限、出席、住宿、交通與個人碼都不變，登入時改選新名字。")) return;
+            await act(() => Api.put("api/admin/members/" + m.id + "/name", { name }), "已改名為 " + name);
+        };
+        save.addEventListener("click", submit);
+        cancel.addEventListener("click", show);
+        input.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") { e.preventDefault(); submit(); }
+            if (e.key === "Escape") { e.stopPropagation(); show(); }
+        });
+        td.replaceChildren(el("div", { className: "name-edit" }, [input, save, cancel]));
+        input.focus();
+        input.select();
+    };
+    show();
+    return td;
+}
 
 const ROLE_LABELS = { player: "球員", coach: "教練", leader: "領隊", companion: "隨行人員", helper: "接送駕駛" };
 
@@ -365,6 +399,42 @@ document.getElementById("typeForm").addEventListener("submit", (event) => {
         for (const id of ["typeName", "typeCap", "typePrice"]) document.getElementById(id).value = "";
     });
 });
+
+/* ---------- 房間名稱（18.2.1）：每個名稱的所有晚上一起改，例如「雙人房 1」→「201」 ---------- */
+function renderRoomLabels() {
+    const box = document.getElementById("roomLabels");
+    box.replaceChildren();
+    const labels = new Map();  // 名稱 → { color, shade, capacity, nights }
+    for (const d of state.dates) {
+        for (const r of d.rooms || []) {
+            const x = labels.get(r.label) || { color: r.color, capacity: r.capacity, nights: [] };
+            x.nights.push(d.day);
+            labels.set(r.label, x);
+        }
+    }
+    if (!labels.size) { box.append(el("p", { className: "muted small", text: "還沒有房間。先在下方每天的面板新增房間。" })); return; }
+    const inputs = [];
+    const tbody = el("tbody");
+    for (const [label, x] of labels) {
+        const input = el("input", { maxLength: 50, placeholder: label, className: "label-input", "aria-label": label + " 的新名稱" });
+        inputs.push([label, input]);
+        tbody.append(el("tr", null, [
+            el("td", null, [typeDot(x.color), label]),
+            el("td", { text: x.capacity + " 人" }),
+            el("td", { className: "small", text: x.nights.map(formatDay).join("、") }),
+            el("td", null, [input])]));
+    }
+    const save = el("button", { type: "button", className: "btn btn-primary", text: "儲存房間名稱" });
+    save.addEventListener("click", async () => {
+        const renames = inputs.map(([old, input]) => ({ old, new: input.value.trim() })).filter((r) => r.new && r.new !== r.old);
+        if (!renames.length) { showToast("請在「新名稱」欄填入要改的名稱"); return; }
+        const r = await act(() => Api.put("api/admin/room-labels", { renames }), "");
+        if (r) showToast("已改名 " + renames.length + " 個房間名稱（共 " + r.changed + " 晚）");
+    });
+    box.append(el("div", { className: "table-wrap" }, [el("table", { className: "data-table" }, [
+        el("thead", null, [el("tr", null, ["房間", "人數", "有這間的晚上", "新名稱"].map((h) => el("th", { text: h })))]), tbody])]),
+        el("div", { className: "form-actions" }, [save]));
+}
 
 /* ---------- 每日面板 ---------- */
 function renderDayPanels() {
@@ -506,10 +576,30 @@ function renderAdminRoom(room, d, list, groupMembers) {
         }
     });
 
+    const renameBtn = el("button", { type: "button", className: "chip-x", text: "✎", title: "修改房間名稱", "aria-label": "修改 " + room.label + " 的名稱" });
+    const head = el("div", { className: "room-head" }, [
+        el("span", { className: "room-label" }, [typeDot(room.color), room.label, " ", renameBtn, room.reserved ? el("span", { className: "lock-tag", text: "保留" }) : null]),
+        el("span", { className: "room-cap", text: room.occupants.length + " / " + room.capacity })]);
+    renameBtn.addEventListener("click", () => {
+        const open = head.nextElementSibling && head.nextElementSibling.classList.contains("room-rename");
+        if (open) { head.nextElementSibling.remove(); return; }
+        const input = el("input", { value: room.label, maxLength: 50, className: "label-input", "aria-label": "新的房間名稱" });
+        const all = el("input", { type: "checkbox", checked: true });
+        const save = el("button", { type: "button", className: "btn btn-primary btn-sm", text: "儲存" });
+        save.addEventListener("click", () => {
+            const label = input.value.trim();
+            if (!label) { showToast("房間名稱不可空白"); return; }
+            act(() => Api.put("api/admin/rooms/" + room.id + "/label", { label, apply_all: all.checked }), "已改名為 " + label);
+        });
+        input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save.click(); } });
+        head.after(el("div", { className: "room-rename" }, [el("div", { className: "assign-row" }, [input, save]),
+            el("label", { className: "toggle small" }, [all, " 其他晚上的「" + room.label + "」一起改"])]));
+        input.focus();
+        input.select();
+    });
+
     const box = el("div", { className: "room" + (room.reserved ? " is-reserved" : "") }, [
-        el("div", { className: "room-head" }, [
-            el("span", { className: "room-label" }, [typeDot(room.color), room.label, room.reserved ? el("span", { className: "lock-tag", text: "保留" }) : null]),
-            el("span", { className: "room-cap", text: room.occupants.length + " / " + room.capacity })]),
+        head,
         list,
         el("label", { className: "toggle" }, [reserveBox, " 保留（其他人不能自行選入或離開）"]),
         el("div", { className: "assign-row" }, [pick, assignBtn]),

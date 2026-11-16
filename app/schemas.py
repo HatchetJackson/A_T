@@ -158,6 +158,44 @@ class ReserveRoom(BaseModel):
     apply_all: bool = False
 
 
+class MemberRename(BaseModel):
+    """管理員修改成員名字（18.2.1）：只改名字，權限、出席、住宿、交通都跟著 id 走，不受影響。"""
+    name: str = Field(min_length=1, max_length=30)
+    _c = field_validator("name")(_clean)
+
+    @field_validator("name")
+    @classmethod
+    def not_blank(cls, v: str) -> str:
+        if not v:
+            raise ValueError("名字不可空白")
+        return v
+
+
+def _room_label(v: str) -> str:
+    v = _clean(v)
+    if not v:
+        raise ValueError("房間名稱不可空白")
+    return v
+
+
+class RoomLabelUpdate(BaseModel):
+    """修改房間名稱；apply_all：同時改其他晚上同名的房間。"""
+    label: str = Field(min_length=1, max_length=50)
+    apply_all: bool = True
+    _c = field_validator("label")(_room_label)
+
+
+class RoomLabelRename(BaseModel):
+    old: str = Field(min_length=1, max_length=50)
+    new: str = Field(min_length=1, max_length=50)
+    _c = field_validator("new")(_room_label)
+
+
+class RoomLabelsBatch(BaseModel):
+    """一次修改多個房間名稱（每個名稱的所有晚上一起改），例如「雙人房 1」→「201」。"""
+    renames: list[RoomLabelRename] = Field(min_length=1, max_length=200)
+
+
 class RoomsCreate(BaseModel):
     date_id: int
     room_type_id: int
