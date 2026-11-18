@@ -26,7 +26,7 @@ const GUIDES = {
                 ["上方「比賽資訊」每天一張卡片：對手、球衣顏色、比賽時間，以及球員要到場集合的時間。", "Match cards show opponent, jersey, kick-off and assembly time."],
                 ["下方是要帶的東西；勾選框只是幫你自己確認，不會儲存。", "Below is the packing list; checkboxes are not saved."]] },
             { icon: "⚽", name: ["戰術板", "Tactics"], where: ["側邊欄 → 戰術板", "Sidebar → Tactics"], steps: [
-                ["教練與幹部排好的每一天陣容：白色圓圈是我方（名字最後兩個字，旁邊藍字是位置），紅色是對方，下方是替補。", "White = us (blue = position), red = opponents, subs below."],
+                ["教練與幹部排好的每一天陣容：白色圓圈是我方（名字最後兩個字，旁邊藍字是位置），紅色是對方，右側是替補。", "White = us (blue = position), red = opponents, subs on the right."],
                 ["用上方的日期切換不同比賽日；平板直拿按「⛶ 全螢幕」可以看到整個球場。", "Switch dates above; use Full screen on a tablet."]] },
             { icon: "📞", name: ["電話簿", "Phone book"], where: ["側邊欄 → 電話簿", "Sidebar → Phone book"], steps: [
                 ["在上方填你的手機號碼（09 開頭 10 碼；國際號碼用 +國碼 開頭），緊急時負責人才聯絡得到你。", "Enter your mobile so organizers can reach you in an emergency."],
@@ -50,10 +50,10 @@ const GUIDES = {
                 ["收件人選「所有人」或某一位成員，內容最多 1000 字，可換行。", "Send to everyone or one member, up to 1000 characters."]],
               tips: [["領隊目前不能發訊息。", "Leaders cannot send messages."]] },
             { icon: "⚽", name: ["編輯戰術板（教練、社長、副社長）", "Edit tactics"], where: ["側邊欄 → 戰術板", "Sidebar → Tactics"], steps: [
-                ["下方「替補」是當天出賽的球員（依出席紀錄，不含教練與領隊）。把名字拖進球場，位置（GK、CB、LB、RB、DM、AM、LW、RW、CF）會依站的地方自動判斷。", "Drag players onto the pitch; position is set from where you drop them."],
-                ["點一下場上的球員可以改位置或移回替補；直接拖出球場也會回到替補。門將只能一位，其他位置可以多人；我方、對方各最多 11 人。", "Tap a player to change position. One GK; up to 11 per side."],
-                ["上方「對方」區的紅色號碼可以拖進場，或按「對方 4-4-2」一次排好。改完按「儲存」，所有球員與領隊就看得到；「還原」取消未儲存的變更。", "Drag or auto-place opponents, then Save."]],
-              tips: [["兩個人同時編輯時，後儲存的人會被提醒「某某剛剛修改過」，不會默默蓋掉對方的版本。之後有人改成沒去，會自動從場上拿掉。", "Concurrent edits are detected; absent players are removed automatically."]] },
+                ["球場右側的「替補」是當天出賽的球員（依出席紀錄，不含教練與領隊）。把名字拖進球場；拖出球場就回到替補。我方最多 11 人上場。", "Drag subs from the right onto the pitch; drag off to bench them."],
+                ["按圓圈旁的 ▾ 選位置（GK、CB、LB、RB、DM、AM、LW、RW、CF），選好後圓圈旁會出現藍色縮寫；位置不會因為移動而改變，可以自由示範跑位。門將只能一位，其他位置可以多人。", "Tap ▾ to set a position; moving a player keeps it. One GK only."],
+                ["對方 11 人一開始就以 4-3-3 擺在上半場，可以拖動；按「對方回 4-3-3」回到預設站位。改完按「儲存」，所有球員與領隊就看得到；「還原」取消未儲存的變更。", "Opponents start in a 4-3-3 and can be moved. Save when done."]],
+              tips: [["平板直拿按「⛶ 全螢幕」演示。兩個人同時編輯時，後儲存的人會被提醒「某某剛剛修改過」，不會默默蓋掉對方的版本。之後有人改成沒去，會自動從場上拿掉。", "Full screen for presenting; concurrent edits are detected."]] },
             { icon: "🎒", name: ["領隊攜帶物品", "Leader items"], where: ["側邊欄 → 注意事項", "Notes"], steps: [
                 ["有「領隊與幹部」標籤的區塊，是你們要準備的東西（例如在學證明）。", "Sections tagged “Leaders” are what you must bring."]] }
         ]

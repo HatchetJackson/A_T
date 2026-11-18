@@ -34,6 +34,9 @@ def test_tactics_permissions_and_board(admin):
     assert client().get("/api/tactics").status_code == 401
 
     d = next(x for x in admin.get("/api/tactics").json()["days"] if x["id"] == day)
+    # 18.3.1：還沒儲存過時，對方 11 人預設 4-3-3 擺在上半場
+    assert len(d["board"]["opp"]) == 11 and d["board"]["ours"] == []
+    assert sorted(round(p["y"], 2) for p in d["board"]["opp"]).count(0.17) == 4 and all(p["y"] < 0.5 for p in d["board"]["opp"])
     plist = {p["name"]: p for p in d["players"]}
     # 只列當天出賽的「球員」：不含教練、領隊、沒去的人
     assert "TB教練" not in plist and "TB領隊" not in plist and "TB缺席" not in plist
@@ -43,7 +46,7 @@ def test_tactics_permissions_and_board(admin):
 
     put = lambda c, body: c.put(f"/api/tactics/{day}", json=body)
     good = {"version": 0, "ours": [{"member_id": ids["TB王小明"], "x": 0.5, "y": 0.93, "pos": "GK"},
-                                   {"member_id": ids["TB林大華"], "x": 0.5, "y": 0.2, "pos": "CF"}],
+                                   {"member_id": ids["TB林大華"], "x": 0.5, "y": 0.2, "pos": None}],
             "opp": [{"n": 1, "x": 0.5, "y": 0.05}]}
     assert put(cs["TB王小明"], good).status_code == 403          # 球員不能改
     assert put(cs["TB領隊"], good).status_code == 403
@@ -56,6 +59,7 @@ def test_tactics_permissions_and_board(admin):
     v = cs["TB王小明"].get("/api/tactics").json()
     board = next(x for x in v["days"] if x["id"] == day)["board"]
     assert board["version"] == 1 and len(board["ours"]) == 2 and board["ours"][0]["pos"] == "GK"
+    assert board["ours"][1]["pos"] is None  # 位置可以先不指定（由 ▾ 選）
 
     # 驗證：兩個門將、重複球員、超過 11 人、座標超出、不是當天出賽的人、不存在的位置
     bad = [

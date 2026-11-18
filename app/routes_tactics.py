@@ -28,7 +28,7 @@ class OurPiece(BaseModel):
     member_id: int
     x: float = Field(ge=0, le=1)
     y: float = Field(ge=0, le=1)
-    pos: Position
+    pos: Position | None = None  # 18.3.1：位置由編輯者按圓圈旁的 ▾ 指定，還沒指定時是 None
 
 
 class OppPiece(BaseModel):
@@ -84,11 +84,22 @@ def _players(db: Session, date_id: int) -> list[Member]:
     return list(db.scalars(q))
 
 
+def default_opp() -> list[dict]:
+    """對方預設 4-3-3（18.3.1）：一開始就擺在上半場，之後可以拖動。"""
+    rows = ((0.05, (0.5,)), (0.17, (0.15, 0.38, 0.62, 0.85)), (0.3, (0.3, 0.5, 0.7)), (0.42, (0.2, 0.5, 0.8)))
+    out = []
+    for y, xs in rows:
+        for x in xs:
+            out.append({"n": len(out) + 1, "x": x, "y": y})
+    return out
+
+
 def _board(db: Session, date_id: int, player_ids: set[int]) -> dict:
     row = db.get(TacticsBoard, date_id)
     data = json.loads(row.data) if row and row.data else {}
     ours = [p for p in data.get("ours", []) if p.get("member_id") in player_ids]  # 之後改成沒去的人自動拿掉
-    return {"ours": ours, "opp": data.get("opp", []), "version": row.version if row else 0,
+    opp = data.get("opp") or default_opp()
+    return {"ours": ours, "opp": opp, "version": row.version if row else 0,
             "updated_by": row.updated_by if row else "",
             "updated_at": row.updated_at.isoformat() if row and row.updated_at else None,
             "dropped": len(data.get("ours", [])) - len(ours)}
