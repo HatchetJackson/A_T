@@ -8,7 +8,7 @@
  */
 "use strict";
 
-const VERSION = "18.2.1";
+const VERSION = "18.3";
 // 17.4：快取名稱加上網站路徑。課堂 Demo 的網址是全班共用同一個網域（/學號/），
 // 同網域的快取是共用的，加上前綴才不會清到別人的快取，別人也不會清到我們的。
 const PREFIX = "club-lodging:" + new URL(self.registration.scope).pathname + ":";
@@ -16,16 +16,16 @@ const SHELL = PREFIX + "shell-" + VERSION;   // 頁面、CSS、JS、圖示
 const DATA = PREFIX + "data-v1";            // 白名單 API 的最後一次成功回應
 
 // 離線可以打開的頁面
-const OFFLINE_PAGES = ["transport.html", "driving.html", "notices.html", "manual.html", "offline.html"];
+const OFFLINE_PAGES = ["transport.html", "driving.html", "notices.html", "tactics.html", "manual.html", "offline.html"];
 const SHELL_FILES = [
     ...OFFLINE_PAGES,
     "css/style.css",
-    "js/api.js", "js/nav.js", "js/transport.js", "js/payments.js", "js/notices.js", "js/manual.js",
+    "js/api.js", "js/nav.js", "js/transport.js", "js/payments.js", "js/notices.js", "js/tactics.js", "js/manual.js",
     "manifest.webmanifest", "favicon.ico",
     "icons/icon-192.png", "icons/icon-512.png", "icons/favicon-32.png", "icons/apple-touch-icon.png"
 ];
 // 可以快取的 API（只有讀取，而且只是這個人自己的資料）
-const DATA_APIS = ["api/session", "api/transport", "api/notices"];
+const DATA_APIS = ["api/session", "api/transport", "api/notices", "api/tactics"];  // 18.3：球場邊沒網路也能看戰術板
 // 這些請求代表登入身分改變：先清掉資料快取
 const IDENTITY_CHANGES = ["api/logout", "api/login", "api/mode", "auth/logout"];
 

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>戰術板 Tactics</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#c8612f">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="暨大足球系統">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/api.js" defer></script>
+  <script src="js/nav.js" defer></script>
+  <script src="js/tactics.js" defer></script>
+</head>
+<body data-page="tactics">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand">戰術板 <span class="brand-en">Tactics</span></h1>
+      <div class="me" id="meBox" hidden>
+        <span class="me-name" id="meName"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">登出 Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container tac-page" id="main" hidden>
+    <p class="muted small" id="tacIntro"></p>
+    <div id="tacBody"></div>
+  </main>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+</body>
+</html>

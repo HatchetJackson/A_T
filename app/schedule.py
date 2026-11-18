@@ -22,7 +22,7 @@ from . import notify as nt
 from . import services as sv
 from . import transport as tp
 from .db import (Assignment, Attendance, Car, CarLeg, CarMeet, CompetitionDate, LodgingCharge, LodgingKept, MatchInfo,
-                 Member, MinibusDay, MinibusLeg, Room, RoomPlaceholder, TransportChoice, TransportExtra,
+                 Member, MinibusDay, MinibusLeg, Room, RoomPlaceholder, TacticsBoard, TransportChoice, TransportExtra,
                  TransportExtraShare)
 
 KIND_ZH = {"minibus": "小巴", "car": "搭車", "self": "自行前往", "drive": "自己開車"}
@@ -177,6 +177,7 @@ def perform_delete(db: Session, date_id: int, keep_lodging: bool, bus_fee: int, 
     db.execute(delete(CarLeg).where(CarLeg.date_id == date_id))
     db.execute(delete(CarMeet).where(CarMeet.date_id == date_id))
     db.execute(delete(MatchInfo).where(MatchInfo.date_id == date_id))
+    db.execute(delete(TacticsBoard).where(TacticsBoard.date_id == date_id))
     db.execute(delete(MinibusLeg).where(MinibusLeg.date_id == date_id))
     db.execute(delete(MinibusDay).where(MinibusDay.date_id == date_id))
     db.execute(delete(Attendance).where(Attendance.date_id == date_id))

@@ -248,6 +248,17 @@ def _session_member(request: Request, db: Session) -> Member | None:
     return member
 
 
+def tactics_access(member: Member | None) -> str:
+    """戰術板（18.3）：edit＝社長、副社長、教練可以編輯（管理員另外判斷）；view＝領隊與所有球員可以看；其他人沒有權限。"""
+    if member is None:
+        return ""
+    if member.officer in ("president", "vice_president") or member.role == "coach":
+        return "edit"
+    if member.role in ("player", "leader"):
+        return "view"
+    return ""
+
+
 def current_member_or_admin(request: Request, db: Session = Depends(get_db)) -> dict:
     """唯讀頁面（例如注意事項）：成員或管理員都可以看。"""
     if admin_active(request):

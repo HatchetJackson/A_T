@@ -25,6 +25,9 @@ const GUIDES = {
             { icon: "📋", name: ["注意事項與比賽資訊", "Notes and match info"], where: ["側邊欄 → 注意事項", "Sidebar → Notes"], steps: [
                 ["上方「比賽資訊」每天一張卡片：對手、球衣顏色、比賽時間，以及球員要到場集合的時間。", "Match cards show opponent, jersey, kick-off and assembly time."],
                 ["下方是要帶的東西；勾選框只是幫你自己確認，不會儲存。", "Below is the packing list; checkboxes are not saved."]] },
+            { icon: "⚽", name: ["戰術板", "Tactics"], where: ["側邊欄 → 戰術板", "Sidebar → Tactics"], steps: [
+                ["教練與幹部排好的每一天陣容：白色圓圈是我方（名字最後兩個字，旁邊藍字是位置），紅色是對方，下方是替補。", "White = us (blue = position), red = opponents, subs below."],
+                ["用上方的日期切換不同比賽日；平板直拿按「⛶ 全螢幕」可以看到整個球場。", "Switch dates above; use Full screen on a tablet."]] },
             { icon: "📞", name: ["電話簿", "Phone book"], where: ["側邊欄 → 電話簿", "Sidebar → Phone book"], steps: [
                 ["在上方填你的手機號碼（09 開頭 10 碼；國際號碼用 +國碼 開頭），緊急時負責人才聯絡得到你。", "Enter your mobile so organizers can reach you in an emergency."],
                 ["下方列出你可以聯絡的人：社長、副社長；有一起訂房時看得到住宿負責人；駕駛看得到交通負責人。", "You see the officers, plus the lodging or transport manager when relevant."],
@@ -38,7 +41,7 @@ const GUIDES = {
     },
     coach: {
         icon: "🧢", title: ["教練／領隊", "Coaches and leaders"],
-        intro: ["權限和球員相同，另外可以看球員出席名單；不會被算進出賽球員人數。教練還可以發訊息。", "Same as players, plus the roster. Coaches can send messages."],
+        intro: ["權限和球員相同，另外可以看球員出席名單；不會被算進出賽球員人數。教練還可以發訊息、編輯戰術板。", "Same as players, plus the roster. Coaches can send messages and edit tactics."],
         modules: [
             { icon: "👥", name: ["球員出席名單", "Player roster"], where: ["側邊欄 → 教練／領隊 → 球員出席名單", "Sidebar → Roster"], steps: [
                 ["總覽表列出每天會去、不去、未填寫的人數；下方可逐日查看名單。", "Counts per day, then names for each day."]],
@@ -46,6 +49,11 @@ const GUIDES = {
             { icon: "✉️", name: ["發送訊息（教練）", "Messages (coaches)"], where: ["側邊欄 → 訊息與通知 → 發送訊息", "Messages → Send"], steps: [
                 ["收件人選「所有人」或某一位成員，內容最多 1000 字，可換行。", "Send to everyone or one member, up to 1000 characters."]],
               tips: [["領隊目前不能發訊息。", "Leaders cannot send messages."]] },
+            { icon: "⚽", name: ["編輯戰術板（教練、社長、副社長）", "Edit tactics"], where: ["側邊欄 → 戰術板", "Sidebar → Tactics"], steps: [
+                ["下方「替補」是當天出賽的球員（依出席紀錄，不含教練與領隊）。把名字拖進球場，位置（GK、CB、LB、RB、DM、AM、LW、RW、CF）會依站的地方自動判斷。", "Drag players onto the pitch; position is set from where you drop them."],
+                ["點一下場上的球員可以改位置或移回替補；直接拖出球場也會回到替補。門將只能一位，其他位置可以多人；我方、對方各最多 11 人。", "Tap a player to change position. One GK; up to 11 per side."],
+                ["上方「對方」區的紅色號碼可以拖進場，或按「對方 4-4-2」一次排好。改完按「儲存」，所有球員與領隊就看得到；「還原」取消未儲存的變更。", "Drag or auto-place opponents, then Save."]],
+              tips: [["兩個人同時編輯時，後儲存的人會被提醒「某某剛剛修改過」，不會默默蓋掉對方的版本。之後有人改成沒去，會自動從場上拿掉。", "Concurrent edits are detected; absent players are removed automatically."]] },
             { icon: "🎒", name: ["領隊攜帶物品", "Leader items"], where: ["側邊欄 → 注意事項", "Notes"], steps: [
                 ["有「領隊與幹部」標籤的區塊，是你們要準備的東西（例如在學證明）。", "Sections tagged “Leaders” are what you must bring."]] }
         ]

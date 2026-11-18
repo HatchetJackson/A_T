@@ -1,7 +1,7 @@
 """資料庫連線與資料表定義。本機用 SQLite，正式環境用 Neon Postgres。"""
 from datetime import date, datetime
 
-from sqlalchemy import (Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String,
+from sqlalchemy import (Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text,
                         UniqueConstraint, create_engine, inspect, select, text)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -304,6 +304,18 @@ class JerseyImage(Base):
     data: Mapped[bytes] = mapped_column(LargeBinary)
     version: Mapped[int] = mapped_column(Integer, default=1)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TacticsBoard(Base):
+    """戰術板（18.3）：每個比賽日一張。data 是 JSON：
+    {"ours": [{"member_id", "x", "y", "pos"}], "opp": [{"n", "x", "y"}]}；x、y 是 0～1 的比例（上方是對方球門）。
+    version 每次儲存加 1，兩個人同時編輯時，後存的人會被擋下來重新整理（不會默默蓋掉別人的版本）。"""
+    __tablename__ = "tactics_boards"
+    date_id: Mapped[int] = mapped_column(ForeignKey("competition_dates.id"), primary_key=True)
+    data: Mapped[str] = mapped_column(Text, default="{}")
+    version: Mapped[int] = mapped_column(Integer, default=0)
+    updated_by: Mapped[str] = mapped_column(String(60), default="")
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class TransportChoice(Base):

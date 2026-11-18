@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import push  # noqa: F401  註冊「寫入後送推播」的事件
-from . import routes_admin, routes_auth, routes_member, routes_history, routes_messages, routes_notices, routes_officers, routes_payments, routes_phonebook, routes_push, routes_transport
+from . import routes_admin, routes_auth, routes_member, routes_history, routes_messages, routes_notices, routes_officers, routes_payments, routes_phonebook, routes_push, routes_tactics, routes_transport
 from . import demo
 from .config import HARDENED, IS_DEMO, IS_PROD, SECRET_KEY, SESSION_COOKIE
 from .db import init_db
@@ -81,6 +81,7 @@ app.include_router(routes_push.router)
 app.include_router(routes_history.router)
 app.include_router(routes_messages.router)
 app.include_router(routes_officers.router)
+app.include_router(routes_tactics.router)
 app.include_router(demo.router)  # 示範身分切換：非示範環境一律回 404（見 demo.demo_only）
 
 

@@ -12,7 +12,7 @@ from .db import lodging_member_filter, uses_lodging, Assignment, Attendance, Car
 from .schemas import AttendanceUpdate, LeaveRoom, MemberLogin, ModeSwitch
 from . import config
 from .security import (admin_active, admin_logged_in, check_csrf, client_ip, current_lodging_member, current_member,
-                       current_mode, ensure_csrf, perms_of,
+                       current_mode, ensure_csrf, perms_of, tactics_access,
                        login_limiter, verify_code)
 
 router = APIRouter(prefix="/api")
@@ -24,6 +24,7 @@ def member_info(db: Session, m: Member) -> dict:
             "officer": m.officer, "lodging_manager": m.lodging_manager, "transport_manager": m.transport_manager,
             "uses_lodging": uses_lodging(m),
             "perms": sorted(perms_of(m)),
+            "tactics": tactics_access(m),  # 18.3：戰術板 edit／view／""
             "is_driver": db.scalar(select(Car.id).where(Car.driver_id == m.id)) is not None}
 
 
