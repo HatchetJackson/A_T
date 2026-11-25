@@ -13,6 +13,9 @@ if APP_ENV not in ("development", "production", "demo"):
 IS_PROD = APP_ENV == "production"
 # 示範環境（17.4）：在自己的筆電上執行、透過學校反向代理給老師看；只使用虛構資料
 IS_DEMO = APP_ENV == "demo"
+# 18.3.2：App 名稱。示範環境加上「示範」，安裝到主畫面、收到推播時才分得出和正式站的不同
+APP_TITLE = "暨大足球系統（示範）" if IS_DEMO else "暨大足球系統"
+APP_SHORT_TITLE = "示範・足球系統" if IS_DEMO else "暨大足球系統"  # 主畫面圖示下的短名稱，把「示範」放前面才不會被截掉
 # 正式與示範環境都會被別人連線，安全設定一樣嚴格（例如關閉 API 文件、必須有真正的 SECRET_KEY）
 HARDENED = IS_PROD or IS_DEMO
 

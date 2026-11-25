@@ -80,7 +80,7 @@ def test_push(member: Member = Depends(current_member), db: Session = Depends(ge
     if not subs:
         raise HTTPException(status_code=409, detail="這個帳號還沒有裝置開啟推播")
     import json
-    payload = json.dumps({"title": "暨大足球系統", "body": "測試通知：推播設定成功 🎉 Push works!", "url": "messages.html",
+    payload = json.dumps({"title": config.APP_TITLE, "body": "測試通知：推播設定成功 🎉 Push works!", "url": "messages.html",
                           "tag": "push-test"}, ensure_ascii=False)
     sent = 0
     for sub in subs:

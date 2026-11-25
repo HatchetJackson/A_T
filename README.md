@@ -1,6 +1,6 @@
 # 比賽住宿與交通登記系統
 
-> 版本 18.3.1
+> 版本 18.3.2
 
 社團外出比賽用的住宿統計、分房與交通登記網站。FastAPI 後端 + 原生 HTML/CSS/JS 前端，部署在 Render，資料存在 Neon Postgres。成員頁面為中英雙語。
 
@@ -441,4 +441,20 @@ Render 免費方案閒置 15 分鐘會休眠。比賽前後大家實際在用的
 - 我方替補移到球場右側（直欄，人多時可以上下捲），不再佔用球場上下的空間。
 - 球場大小只跟著畫面大小改變：用 ResizeObserver 量球場可用空間；工具列固定一行資訊、一行按鈕，放上或移動球員都不會改變球場大小。
 - 全螢幕修正：演示模式的可用高度改由 CSS（`100dvh`）決定再實際量測，不再依賴 `window.innerHeight`，平板直拿時整個球場都在畫面內。
+
+## 示範環境的 App 名稱（版本 18.3.2）
+
+正式站與示範環境的網址來源不同，瀏覽器會當成兩個 App，兩個都可以安裝到主畫面；以前名稱和圖示完全一樣，分不出來。現在示範環境（`APP_ENV=demo`）會自動換名稱，正式站完全不變：
+
+| 位置 | 正式站 | 示範環境 |
+| --- | --- | --- |
+| manifest 的 `name`（電腦、Android 安裝的 App 名稱） | 暨大足球系統 | 暨大足球系統（示範） |
+| manifest 的 `short_name`（主畫面圖示下的短名稱） | 暨大足球系統 | 示範・足球系統 |
+| 頁面的 `apple-mobile-web-app-title`（iPhone／iPad 加入主畫面） | 暨大足球系統 | 示範・足球系統 |
+| 推播通知的標題 | 暨大足球系統 | 暨大足球系統（示範） |
+
+- 名稱定義在 `app/config.py` 的 `APP_TITLE`、`APP_SHORT_TITLE`。
+- `GET /manifest.webmanifest` 改由 `app/main.py` 的路由回傳：讀取 `site/manifest.webmanifest`，只替換名稱，其他設定不變。
+- 示範環境的 HTML 由 `SiteStaticFiles.get_response` 替換 `apple-mobile-web-app-title`；替換的是程式中的常數，不含任何使用者輸入，安全標頭（CSP 等）照常加上。
+- 已經安裝過示範 App 的裝置：名稱通常要等瀏覽器重新檢查 manifest 才更新，最簡單是解除安裝後重新安裝。
 

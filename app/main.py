@@ -3,14 +3,17 @@ from contextlib import asynccontextmanager
 import mimetypes
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+import json
+
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import push  # noqa: F401  註冊「寫入後送推播」的事件
 from . import routes_admin, routes_auth, routes_member, routes_history, routes_messages, routes_notices, routes_officers, routes_payments, routes_phonebook, routes_push, routes_tactics, routes_transport
 from . import demo
-from .config import HARDENED, IS_DEMO, IS_PROD, SECRET_KEY, SESSION_COOKIE
+from .config import APP_SHORT_TITLE, APP_TITLE, HARDENED, IS_DEMO, IS_PROD, SECRET_KEY, SESSION_COOKIE
 from .db import init_db
 
 SITE_DIR = Path(__file__).resolve().parent.parent / "site"
@@ -85,6 +88,16 @@ app.include_router(routes_tactics.router)
 app.include_router(demo.router)  # 示範身分切換：非示範環境一律回 404（見 demo.demo_only）
 
 
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def manifest():
+    """PWA manifest（18.3.2）。內容仍來自 site/manifest.webmanifest，只把名稱換成這個環境的名稱：
+    示範環境是「暨大足球系統（示範）」，和正式站一起安裝到主畫面時才分得出來。"""
+    data = json.loads((SITE_DIR / "manifest.webmanifest").read_text(encoding="utf-8"))
+    data["name"], data["short_name"] = APP_TITLE, APP_SHORT_TITLE
+    return Response(json.dumps(data, ensure_ascii=False, indent=2), media_type="application/manifest+json",
+                    headers={"Cache-Control": "no-cache"})
+
+
 class SiteStaticFiles(StaticFiles):
     """只提供白名單內的前端檔案類型（沿用講義 W04 的做法）。"""
     allowed_extensions = {".html", ".css", ".js", ".svg", ".ico", ".png", ".webmanifest"}
@@ -94,6 +107,17 @@ class SiteStaticFiles(StaticFiles):
         if stat is not None and full and Path(full).is_file() and Path(full).suffix not in self.allowed_extensions:
             return "", None
         return full, stat
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        # 18.3.2：iPhone／iPad「加入主畫面」用的是頁面裡的 apple-mobile-web-app-title，
+        # 示範環境把它換成示範名稱（名稱是程式裡的常數，不含使用者輸入）
+        if IS_DEMO and isinstance(response, FileResponse) and str(response.path).endswith(".html"):
+            html = Path(response.path).read_text(encoding="utf-8").replace(
+                '<meta name="apple-mobile-web-app-title" content="暨大足球系統">',
+                f'<meta name="apple-mobile-web-app-title" content="{APP_SHORT_TITLE}">')
+            return HTMLResponse(html, status_code=response.status_code)
+        return response
 
 
 app.mount("/", SiteStaticFiles(directory=SITE_DIR, html=True), name="site")

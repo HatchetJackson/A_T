@@ -65,7 +65,7 @@ def payload_for(m: Message, member: Member, badge: int | None = None) -> str:
     else:
         body = f"你有一則新的{label}"
     system = m.kind == "system" or m.sender_role == "系統"
-    data = {"title": "暨大足球系統", "body": body, "url": "messages.html?box=" + ("system" if system else "messages"),
+    data = {"title": config.APP_TITLE, "body": body, "url": "messages.html?box=" + ("system" if system else "messages"),
             "tag": f"msg-{m.id}"}
     if badge is not None:
         data["badge"] = badge  # App 圖示右上角的未讀數

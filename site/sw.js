@@ -8,7 +8,7 @@
  */
 "use strict";
 
-const VERSION = "18.3.1";
+const VERSION = "18.3.2";
 // 17.4：快取名稱加上網站路徑。課堂 Demo 的網址是全班共用同一個網域（/學號/），
 // 同網域的快取是共用的，加上前綴才不會清到別人的快取，別人也不會清到我們的。
 const PREFIX = "club-lodging:" + new URL(self.registration.scope).pathname + ":";
